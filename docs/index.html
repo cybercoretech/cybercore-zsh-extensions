@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cybercore-zsh-extensions — 47 zsh extensions for safer, faster shells</title>
+  <meta name="description" content="A pack of 47 single-file zsh extensions from Cybercore Tech: safe delete, dir jumps, git helpers, env audits, AI shell assist and more. MIT licensed.">
+  <meta name="theme-color" content="#05070b">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://cybercoretech.github.io/cybercore-zsh-extensions/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="cybercore-zsh-extensions — 47 zsh extensions">
+  <meta property="og:description" content="Safer deletes, dir jumps, git helpers, env audits and AI shell assist — one .zsh file each, MIT licensed.">
+  <meta property="og:url" content="https://cybercoretech.github.io/cybercore-zsh-extensions/">
+  <meta property="og:image" content="https://cybercoretech.github.io/cybercore-zsh-extensions/assets/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="https://cybercoretech.github.io/kit/chooser.css">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    window.SITE = {
+      siteLabel: "CYBERCORE ZSH",
+      mashups: [
+        { id: "czx-shell", label: "SHELL", base: "cyberdyne-infiltrator", accent: "cyberpunk-overdrive" }
+      ]
+    };
+  </script>
+  <style id="cc-mobile-first">
+    @media (max-width: 1024px) {
+      .explorer { grid-template-columns: 1fr; }
+      .tree { max-height: 320px; }
+      .preview { border-left: none; border-top: 1px solid var(--line); }
+      .hero h1 { font-size: clamp(28px, 9vw, 40px); }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .nav { display: none; }
+      pre, table { max-width: 100%; overflow-x: auto; }
+      :not(pre) > code { overflow-wrap: anywhere; }
+    }
+    @media (pointer: coarse) {
+      .nav a, button, .tree-item, .copy { min-height: 24px; min-width: 24px; }
+      .p-links a, .footer a, .notes-list a { display: inline-block; padding: 4px 0; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bar">
+    <a class="wordmark" href="#top" aria-label="cybercore-zsh-extensions home">zsh<span class="dim">-extensions</span></a>
+    <span class="bar-path" aria-hidden="true">~/cybercore/cybercore-zsh-extensions <b>main</b></span>
+    <nav class="nav" aria-label="Primary">
+      <a href="#catalog">catalog</a>
+      <a href="#install">install</a>
+      <a href="#notes">notes</a>
+      <a data-cybercore-master-docs href="https://cybercoretech.github.io/cybercore/docs.html">MASTER DOCS ↗</a>
+      <a href="https://github.com/cybercoretech/cybercore-zsh-extensions" target="_blank" rel="noopener">GitHub ↗<span class="sr"> (opens in a new tab)</span></a>
+    </nav>
+    <cybercore-theme-chooser compact match=".nav a:not([data-cybercore-master-docs])"></cybercore-theme-chooser>
+    <button class="burger" type="button" aria-expanded="false" aria-controls="drawer" aria-label="Open menu"><span></span><span></span><span></span></button>
+  </header>
+
+  <nav class="drawer" id="drawer" aria-label="Site" hidden>
+    <div class="drawer-head"><span class="comment">// navigate</span><button class="drawer-close" type="button" aria-label="Close menu">✕</button></div>
+    <ul class="drawer-body" id="drawer-body"></ul>
+    <p class="drawer-foot"><kbd>Esc</kbd> to close</p>
+  </nav>
+  <div class="scrim" hidden></div>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <p class="eyebrow"><span class="dot"></span>cybercore / cybercore-zsh-extensions · <span id="ext-count">…</span> extensions</p>
+      <h1 data-scramble>Your shell,<br><em>extended.</em></h1>
+      <p class="lede">Forty-seven single-file zsh extensions from Cybercore Tech — safer deletes, directory jumps, git helpers, environment audits and AI shell assist. Each one is one <code>.zsh</code> file you read before you source.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#catalog">$ browse the catalog</a>
+        <a class="btn btn-ghost" href="https://github.com/cybercoretech/cybercore-zsh-extensions" target="_blank" rel="noopener">view source ↗</a>
+      </div>
+      <div class="term" id="term" aria-label="Example session"></div>
+    </section>
+
+    <section class="section" id="whats" aria-labelledby="whats-h">
+      <header class="section-head">
+        <p class="kicker">// 01 · what works today</p>
+        <h2 id="whats-h" data-scramble>Real tools, not plugins.</h2>
+        <p>Every extension is a single <code>.zsh</code> file plus a README, an MIT licence and a <code>zsh -n</code> syntax test. Nothing auto-executes: hooks warn or remind, commands act only when you call them.</p>
+      </header>
+      <div class="stats">
+        <div class="stat"><b id="stat-ext">47</b><span>extensions</span></div>
+        <div class="stat"><b id="stat-cat">6</b><span>categories</span></div>
+        <div class="stat"><b>1</b><span>file per extension</span></div>
+        <div class="stat"><b>0</b><span>required dependencies</span></div>
+      </div>
+      <p class="honest"><b>// note</b> Some extensions use optional tools when present (<code>fzf</code>, <code>jq</code>, <code>shellcheck</code>, <code>notify-send</code>) and degrade gracefully without them. API-key features stay off until you set a key.</p>
+    </section>
+
+    <section class="section" id="catalog" aria-labelledby="catalog-h">
+      <header class="section-head">
+        <p class="kicker">// 02 · the catalog</p>
+        <h2 id="catalog-h" data-scramble>Pick what you need.</h2>
+        <p>Browse the tree, filter by name, and read what each extension actually does — commands, config and safety notes come straight from its README.</p>
+        <div class="catalog-bar">
+          <label class="sr" for="ext-filter">Filter extensions</label>
+          <input id="ext-filter" type="search" placeholder="filter… (try 'git' or 'env')" autocomplete="off" spellcheck="false">
+          <span class="count" id="ext-visible"></span>
+        </div>
+      </header>
+      <div class="explorer">
+        <div class="tree" id="ext-tree" role="tree" aria-label="Extensions by category"></div>
+        <div class="preview" id="ext-preview" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section" id="install" aria-labelledby="install-h">
+      <header class="section-head">
+        <p class="kicker">// 03 · install</p>
+        <h2 id="install-h" data-scramble>One line per extension.</h2>
+        <p>Clone the repo, copy the <code>.zsh</code> files you want into <code>~/.zsh/</code> (or source them in place), and add a <code>source</code> line to your <code>.zshrc</code>.</p>
+      </header>
+      <div class="code">
+        <div class="code-bar"><span>zshrc</span><button class="copy btn btn-ghost btn-sm" type="button" data-copy="install-cmd">copy</button></div>
+<pre id="install-cmd"><code><span class="ln">1</span>git clone https://github.com/cybercoretech/cybercore-zsh-extensions.git
+<span class="ln">2</span>cd cybercore-zsh-extensions/extensions
+<span class="ln">3</span># pick extensions, then in ~/.zshrc:
+<span class="ln">4</span>source /path/to/cybercore-zsh-extensions/extensions/zsh-safe-delete/safe-delete.zsh
+<span class="ln">5</span>source /path/to/cybercore-zsh-extensions/extensions/zsh-tldr/tldr.zsh</code></pre>
+      </div>
+      <p class="honest"><b>// note</b> Review each file before sourcing — these hooks touch your shell. <code>tests/syntax.sh</code> in every extension runs <code>zsh -n</code> if you want a quick sanity check first.</p>
+    </section>
+
+    <section class="section" id="notes" aria-labelledby="notes-h">
+      <header class="section-head">
+        <p class="kicker">// 04 · design notes</p>
+        <h2 id="notes-h" data-scramble>Built like a tool, not a toy.</h2>
+      </header>
+      <ul class="notes-list">
+        <li><b>State lives in XDG dirs.</b> Marks, stashes-by-name, notes and audit logs go to <code>${XDG_DATA_HOME:-~/.local/share}/cybercore/</code> or <code>${XDG_STATE_HOME}</code> — nothing touches your dotfiles.</li>
+        <li><b>Commands are prefixed.</b> Short verbs (<code>zsd</code>, <code>cdj</code>, <code>cenv</code>, <code>cpr</code>) keep the pack from colliding with your existing aliases.</li>
+        <li><b>Safety is layered.</b> <code>zsh-workflow-guardian</code> warns, <code>zsh-confirm-danger</code> blocks, <code>zsh-safe-delete</code> makes deletes recoverable, <code>zsh-glob-guard</code> catches wide globs.</li>
+        <li><b>AI features are opt-in.</b> <code>zsh-ghost-ai</code>, <code>zsh-explain-autofix</code> and <code>zsh-commit-message-ai</code> need provider config; everything else works offline.</li>
+      </ul>
+    </section>
+  </main>
+
+  <section class="cc-contact-band" aria-label="Contact Cybercore Tech">
+    <cybercore-contact repo="cybercore-zsh-extensions">
+      <a href="mailto:dev@cybercoretech.net">dev@cybercoretech.net</a>
+    </cybercore-contact>
+  </section>
+
+  <footer class="footer">
+    <span>Copyright (c) 2026 Cybercore Tech · MIT</span>
+    <a href="https://github.com/cybercoretech/cybercore-zsh-extensions" target="_blank" rel="noopener">source ↗<span class="sr"> (opens in a new tab)</span></a>
+  </footer>
+
+  <script type="module" src="https://cybercoretech.github.io/kit/chooser.js"></script>
+  <script type="module" src="https://cybercoretech.github.io/kit/contact.js"></script>
+  <script src="extensions.js"></script>
+  <script type="module" src="site.js"></script>
+</body>
+</html>
