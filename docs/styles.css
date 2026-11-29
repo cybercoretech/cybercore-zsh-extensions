@@ -158,6 +158,9 @@ kbd { border: 1px solid var(--line); padding: 1px 5px; font-size: 11px; }
 .preview .p-install { border-top: 1px solid var(--line); padding-top: 14px; }
 .preview .p-install .lbl { color: var(--muted); font-size: 11px; display: block; margin-bottom: 6px; }
 .preview .p-install code { display: block; padding: 10px 12px; font-size: 12px; overflow-x: auto; white-space: nowrap; }
+.p-install-row { display: flex; align-items: stretch; gap: 0; border: 1px solid var(--line); background: var(--panel2); }
+.p-install-row code { flex: 1; min-width: 0; border: none; background: none; padding: 10px 12px; white-space: pre-line; }
+.p-install-row .copy { border: none; border-left: 1px solid var(--line); flex: none; }
 .preview .p-links { margin-top: 14px; font-size: 12px; }
 
 /* install code block */

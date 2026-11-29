@@ -85,7 +85,11 @@ function select(dir) {
     ${cmds ? `<div class="p-cmds">${cmds}</div>` : ""}
     <div class="p-install">
       <span class="lbl">install</span>
-      <code>source …/extensions/${esc(e.dir)}/${esc(e.file || "")}</code>
+      <div class="p-install-row">
+        <code>cp extensions/${esc(e.dir)}/${esc(e.file || "")} ~/.zsh/
+source ~/.zsh/${esc(e.file || "")}</code>
+        <button class="copy btn btn-ghost btn-sm" type="button" data-copy-inline>copy</button>
+      </div>
     </div>
     <p class="p-links"><a href="${REPO}/blob/main/extensions/${e.dir}/README.md" target="_blank" rel="noopener">README ↗<span class="sr"> (opens in a new tab)</span></a>
     · <a href="${REPO}/tree/main/extensions/${e.dir}" target="_blank" rel="noopener">files ↗<span class="sr"> (opens in a new tab)</span></a></p>`;
@@ -205,4 +209,17 @@ document.querySelectorAll("[data-copy]").forEach(btn => {
       setTimeout(() => { btn.textContent = old; }, 1200);
     } catch { /* clipboard unavailable */ }
   });
+});
+
+// Inline copy buttons inside the (re-rendered) preview pane.
+preview.addEventListener("click", async ev => {
+  const btn = ev.target.closest("[data-copy-inline]");
+  if (!btn) return;
+  const code = btn.parentElement.querySelector("code");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    const old = btn.textContent;
+    btn.textContent = "copied";
+    setTimeout(() => { btn.textContent = old; }, 1200);
+  } catch { /* clipboard unavailable */ }
 });
