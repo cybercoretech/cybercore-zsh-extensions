@@ -247,6 +247,185 @@ EOF
 
 : > "$TMP/fixtures/rollbackparent/extension.zsh"
 
+
+# Hook rollback and deactivation fixtures.
+make_fixture hookrollback
+
+cat > "$TMP/fixtures/hookrollback/extension.conf" <<'EOF'
+id=test.hookrollback
+name=Hook Rollback
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/hookrollback/extension.zsh" <<'EOF'
+cze_test_hookrollback____callback() {
+    print HOOK_ROLLBACK_CALLBACK
+}
+
+cze_test_hookrollback____activate() {
+    cze_register_hook precmd cze_test_hookrollback____callback || return 1
+    return 1
+}
+EOF
+
+make_fixture hookdeactivate
+
+cat > "$TMP/fixtures/hookdeactivate/extension.conf" <<'EOF'
+id=test.hookdeactivate
+name=Hook Deactivation
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/hookdeactivate/extension.zsh" <<'EOF'
+cze_test_hookdeactivate____callback() {
+    print HOOK_DEACTIVATE_CALLBACK
+}
+
+cze_test_hookdeactivate____activate() {
+    cze_register_hook precmd cze_test_hookdeactivate____callback
+}
+EOF
+
+
+# Completion rollback and deactivation fixtures.
+make_fixture completionrollback
+
+cat > "$TMP/fixtures/completionrollback/extension.conf" <<'EOF'
+id=test.completionrollback
+name=Completion Rollback
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/completionrollback/extension.zsh" <<'EOF'
+cze_test_completionrollback____command() { print COMPLETION_ROLLBACK_COMMAND; }
+cze_test_completionrollback____completion() { print -l rollback-option; }
+
+cze_test_completionrollback____activate() {
+    cze_register_command completion-rollback cze_test_completionrollback____command || return 1
+    cze_register_completion completion-rollback cze_test_completionrollback____completion || return 1
+    return 1
+}
+EOF
+
+make_fixture completiondeactivate
+
+cat > "$TMP/fixtures/completiondeactivate/extension.conf" <<'EOF'
+id=test.completiondeactivate
+name=Completion Deactivation
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/completiondeactivate/extension.zsh" <<'EOF'
+cze_test_completiondeactivate____command() { print COMPLETION_DEACTIVATE_COMMAND; }
+cze_test_completiondeactivate____completion() { print -l deactivate-option; }
+
+cze_test_completiondeactivate____activate() {
+    cze_register_command completion-deactivate cze_test_completiondeactivate____command || return 1
+    cze_register_completion completion-deactivate cze_test_completiondeactivate____completion
+}
+EOF
+
+
+# Cross-extension compatibility fixtures.
+typeset -gi CROSS_BASE_ACTIVATIONS=0
+
+make_fixture crossbase
+cat > "$TMP/fixtures/crossbase/extension.conf" <<'EOF'
+id=test.crossbase
+name=Cross Extension Shared Base
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/crossbase/extension.zsh" <<'EOF'
+cze_test_crossbase____command() { print CROSS_BASE_OK; }
+
+cze_test_crossbase____activate() {
+    (( CROSS_BASE_ACTIVATIONS++ ))
+    cze_register_command cross-base cze_test_crossbase____command
+}
+EOF
+
+make_fixture crossalpha
+cat > "$TMP/fixtures/crossalpha/extension.conf" <<'EOF'
+id=test.crossalpha
+name=Cross Extension Alpha
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+dependency.required=test.crossbase
+EOF
+
+cat > "$TMP/fixtures/crossalpha/extension.zsh" <<'EOF'
+cze_test_crossalpha____command() { print CROSS_ALPHA_OK; }
+
+cze_test_crossalpha____activate() {
+    cze_register_command cross-alpha cze_test_crossalpha____command
+}
+EOF
+
+make_fixture crossbeta
+cat > "$TMP/fixtures/crossbeta/extension.conf" <<'EOF'
+id=test.crossbeta
+name=Cross Extension Beta
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+dependency.required=test.crossbase
+EOF
+
+cat > "$TMP/fixtures/crossbeta/extension.zsh" <<'EOF'
+cze_test_crossbeta____command() { print CROSS_BETA_OK; }
+
+cze_test_crossbeta____activate() {
+    cze_register_command cross-beta cze_test_crossbeta____command
+}
+EOF
+
+make_fixture crosssolo
+cat > "$TMP/fixtures/crosssolo/extension.conf" <<'EOF'
+id=test.crosssolo
+name=Cross Extension Independent
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/crosssolo/extension.zsh" <<'EOF'
+cze_test_crosssolo____command() { print CROSS_SOLO_OK; }
+
+cze_test_crosssolo____activate() {
+    cze_register_command cross-solo cze_test_crosssolo____command
+}
+EOF
+
+make_fixture crossfail
+cat > "$TMP/fixtures/crossfail/extension.conf" <<'EOF'
+id=test.crossfail
+name=Cross Extension Activation Failure
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/crossfail/extension.zsh" <<'EOF'
+cze_test_crossfail____command() { print CROSS_FAIL_COMMAND; }
+
+cze_test_crossfail____activate() {
+    cze_register_command cross-fail cze_test_crossfail____command || return 1
+    return 1
+}
+EOF
+
 cze_find_extensions
 
 print "\nCyberCore API v1 Regression Tests"
@@ -615,6 +794,476 @@ assert "discovery skips manifests with duplicate dependencies" \
 assert "discovery retains valid extension entries" \
     test -n "${CZE_DIR[test.guardbase]-}"
 
+
+
+# 10. Hook registration contract.
+autoload -Uz add-zsh-hook
+
+cze_test_hookowner____callback() {
+    print HOOK_OWNER_CALLBACK
+}
+
+cze_test_hookwrong____callback() {
+    print HOOK_WRONG_OWNER_CALLBACK
+}
+
+cze_test_hook_preexisting() {
+    print PREEXISTING_HOOK_CALLBACK
+}
+
+# An independently installed hook must survive extension cleanup.
+add-zsh-hook precmd cze_test_hook_preexisting
+
+CZE_CURRENT="test.hookowner"
+if cze_register_hook precmd cze_test_hookowner____callback; then
+    HOOK_REGISTER_STATUS=0
+else
+    HOOK_REGISTER_STATUS=1
+fi
+
+assert "valid hook registration succeeds" \
+    test "$HOOK_REGISTER_STATUS" -eq 0
+assert "registered callback appears in native precmd hook list" \
+    test "${precmd_functions[(Ie)cze_test_hookowner____callback]}" -gt 0
+
+if cze_register_hook precmd cze_test_hookowner____callback; then
+    HOOK_DUPLICATE_STATUS=0
+else
+    HOOK_DUPLICATE_STATUS=1
+fi
+
+assert "duplicate hook registration is rejected" \
+    test "$HOOK_DUPLICATE_STATUS" -ne 0
+
+CZE_CURRENT=""
+if cze_register_hook precmd cze_test_hookowner____callback; then
+    HOOK_CONTEXT_STATUS=0
+else
+    HOOK_CONTEXT_STATUS=1
+fi
+
+assert "hook registration outside extension context is rejected" \
+    test "$HOOK_CONTEXT_STATUS" -ne 0
+
+CZE_CURRENT="test.hookowner"
+if cze_register_hook invalid_hook cze_test_hookowner____callback; then
+    HOOK_NAME_STATUS=0
+else
+    HOOK_NAME_STATUS=1
+fi
+
+assert "invalid hook names are rejected" \
+    test "$HOOK_NAME_STATUS" -ne 0
+
+if cze_register_hook precmd cze_test_hookowner____missing; then
+    HOOK_MISSING_STATUS=0
+else
+    HOOK_MISSING_STATUS=1
+fi
+
+assert "missing hook callback functions are rejected" \
+    test "$HOOK_MISSING_STATUS" -ne 0
+
+if cze_register_hook precmd cze_test_hookwrong____callback; then
+    HOOK_OWNER_STATUS=0
+else
+    HOOK_OWNER_STATUS=1
+fi
+
+assert "hook callback namespace ownership is enforced" \
+    test "$HOOK_OWNER_STATUS" -ne 0
+
+CZE_CURRENT=""
+
+# Hook registrations made during failed activation must be rolled back.
+cze_load test.hookrollback >/dev/null 2>&1
+HOOK_ROLLBACK_STATUS=$?
+
+assert "hook rollback fixture fails activation as intended" \
+    test "$HOOK_ROLLBACK_STATUS" -ne 0
+assert "failed activation removes its registered hook" \
+    test "${precmd_functions[(Ie)cze_test_hookrollback____callback]}" -eq 0
+
+# Hooks registered by an active extension must be removed on deactivation.
+cze_load test.hookdeactivate >/dev/null 2>&1
+HOOK_DEACTIVATE_LOAD_STATUS=$?
+
+assert "hook deactivation fixture loads successfully" \
+    test "$HOOK_DEACTIVATE_LOAD_STATUS" -eq 0
+assert "active extension hook is installed" \
+    test "${precmd_functions[(Ie)cze_test_hookdeactivate____callback]}" -gt 0
+
+cze_deactivate test.hookdeactivate >/dev/null 2>&1
+HOOK_DEACTIVATE_STATUS=$?
+
+assert "hook deactivation succeeds" \
+    test "$HOOK_DEACTIVATE_STATUS" -eq 0
+assert "deactivation removes the extension hook" \
+    test "${precmd_functions[(Ie)cze_test_hookdeactivate____callback]}" -eq 0
+
+# Cleanup must not remove hooks installed independently of the API.
+assert "independent pre-existing hook is preserved" \
+    test "${precmd_functions[(Ie)cze_test_hook_preexisting]}" -gt 0
+
+
+# 11. Completion registration contract.
+
+cze_test_completionowner____command() { print COMPLETION_OWNER_COMMAND; }
+cze_test_completionowner____completion() { print -l owner-option; }
+cze_test_completionwrong____completion() { print -l wrong-owner-option; }
+cze_test_completion_preexisting() { print -l preexisting-option; }
+cze_test_completion_unrelated() { print -l unrelated-option; }
+
+# Register an API-owned command before initializing the completion system.
+CZE_CURRENT="test.completionowner"
+cze_register_command completion-owned cze_test_completionowner____command
+COMPLETION_NO_COMPSYS_STATUS=0
+if cze_register_completion completion-owned cze_test_completionowner____completion; then
+    COMPLETION_NO_COMPSYS_STATUS=1
+fi
+
+assert "completion registration requires an initialized completion system" \
+    test "$COMPLETION_NO_COMPSYS_STATUS" -eq 0
+
+# -D prevents compinit from writing a .zcompdump file into the user's home.
+autoload -Uz compinit
+compinit -D -i
+
+assert "test completion system initialized" \
+    test "$+functions[compdef]" -eq 1
+
+assert "completion mapping registry is available" \
+    test "$+parameters[_comps]" -eq 1
+
+# Install an existing binding so registration cleanup can prove restoration.
+compdef cze_test_completion_preexisting completion-owned
+compdef cze_test_completion_unrelated completion-unrelated
+
+COMPLETION_REGISTER_STATUS=0
+if ! cze_register_completion completion-owned cze_test_completionowner____completion; then
+    COMPLETION_REGISTER_STATUS=1
+fi
+
+assert "valid completion registration succeeds" \
+    test "$COMPLETION_REGISTER_STATUS" -eq 0
+
+assert "registered completion replaces the command's previous binding" \
+    test "${_comps[completion-owned]-}" = cze_test_completionowner____completion
+
+COMPLETION_DUPLICATE_STATUS=0
+if cze_register_completion completion-owned cze_test_completionowner____completion; then
+    COMPLETION_DUPLICATE_STATUS=1
+fi
+
+assert "duplicate completion registration is rejected" \
+    test "$COMPLETION_DUPLICATE_STATUS" -eq 0
+
+CZE_CURRENT=""
+COMPLETION_CONTEXT_STATUS=0
+if cze_register_completion completion-owned cze_test_completionowner____completion; then
+    COMPLETION_CONTEXT_STATUS=1
+fi
+
+assert "completion registration outside extension context is rejected" \
+    test "$COMPLETION_CONTEXT_STATUS" -eq 0
+
+CZE_CURRENT="test.completionowner"
+COMPLETION_UNOWNED_STATUS=0
+if cze_register_completion completion-not-owned cze_test_completionowner____completion; then
+    COMPLETION_UNOWNED_STATUS=1
+fi
+
+assert "completion registration for an unowned command is rejected" \
+    test "$COMPLETION_UNOWNED_STATUS" -eq 0
+
+COMPLETION_NAMESPACE_STATUS=0
+if cze_register_completion completion-owned cze_test_completionwrong____completion; then
+    COMPLETION_NAMESPACE_STATUS=1
+fi
+
+assert "completion callback namespace ownership is enforced" \
+    test "$COMPLETION_NAMESPACE_STATUS" -eq 0
+
+COMPLETION_MISSING_STATUS=0
+if cze_register_completion completion-owned cze_test_completionowner____missing; then
+    COMPLETION_MISSING_STATUS=1
+fi
+
+assert "missing completion callback functions are rejected" \
+    test "$COMPLETION_MISSING_STATUS" -eq 0
+
+# Failed activation must remove the completion mapping it registered.
+CZE_CURRENT=""
+cze_load test.completionrollback >/dev/null 2>&1
+COMPLETION_ROLLBACK_STATUS=$?
+
+assert "completion rollback fixture fails activation as intended" \
+    test "$COMPLETION_ROLLBACK_STATUS" -ne 0
+
+assert "failed activation removes its completion mapping" \
+    test "${_comps[completion-rollback]-}" = ""
+
+# Active extension completion mappings must be removed on deactivation.
+cze_load test.completiondeactivate >/dev/null 2>&1
+COMPLETION_DEACTIVATE_LOAD_STATUS=$?
+
+assert "completion deactivation fixture loads successfully" \
+    test "$COMPLETION_DEACTIVATE_LOAD_STATUS" -eq 0
+
+assert "active extension completion mapping is installed" \
+    test "${_comps[completion-deactivate]-}" = cze_test_completiondeactivate____completion
+
+cze_deactivate test.completiondeactivate >/dev/null 2>&1
+COMPLETION_DEACTIVATE_STATUS=$?
+
+assert "completion deactivation succeeds" \
+    test "$COMPLETION_DEACTIVATE_STATUS" -eq 0
+
+assert "deactivation removes the extension completion mapping" \
+    test "${_comps[completion-deactivate]-}" = ""
+
+cze_unregister_owned_completions test.completionowner
+
+# The pre-existing mapping must be restored, and unrelated mappings preserved.
+assert "previous completion binding is restored after cleanup" \
+    test "${_comps[completion-owned]-}" = cze_test_completion_preexisting
+
+assert "unrelated completion mapping is preserved" \
+    test "${_comps[completion-unrelated]-}" = cze_test_completion_unrelated
+
+
+# Cross-extension compatibility and isolation tests.
+
+print "\n=== Cross-Extension Compatibility Tests ==="
+
+# 1. Two extensions share one dependency.
+CROSS_BASE_ACTIVATIONS=0
+
+CROSS_ALPHA_STATUS=0
+cze_load test.crossalpha >/dev/null 2>&1 || CROSS_ALPHA_STATUS=$?
+
+assert "cross-extension alpha loads successfully" \
+    test "$CROSS_ALPHA_STATUS" -eq 0
+
+CROSS_BETA_STATUS=0
+cze_load test.crossbeta >/dev/null 2>&1 || CROSS_BETA_STATUS=$?
+
+assert "cross-extension beta loads successfully" \
+    test "$CROSS_BETA_STATUS" -eq 0
+
+assert "shared dependency remains active" \
+    test "${CZE_STATE[test.crossbase]-}" = active
+
+assert "both dependent extensions remain active" \
+    test "${CZE_STATE[test.crossalpha]-}" = active -a \
+         "${CZE_STATE[test.crossbeta]-}" = active
+
+assert "shared dependency initializes exactly once" \
+    test "$CROSS_BASE_ACTIVATIONS" -eq 1
+
+# 2. Independently owned commands coexist.
+assert "alpha command is registered to alpha" \
+    test "${CZE_CMD[cross-alpha]-}" = cze_test_crossalpha____command
+
+assert "beta command is registered to beta" \
+    test "${CZE_CMD[cross-beta]-}" = cze_test_crossbeta____command
+
+assert "shared base command has correct ownership" \
+    test "${CZE_CMD_OWNER[cross-base]-}" = test.crossbase
+
+assert "alpha command executes independently" \
+    test "$("${CZE_CMD[cross-alpha]}")" = CROSS_ALPHA_OK
+
+assert "beta command executes independently" \
+    test "$("${CZE_CMD[cross-beta]}")" = CROSS_BETA_OK
+
+# 3. One dependent can deactivate without affecting the other.
+CROSS_ALPHA_DEACTIVATE_STATUS=0
+cze_deactivate test.crossalpha >/dev/null 2>&1 || \
+    CROSS_ALPHA_DEACTIVATE_STATUS=$?
+
+assert "alpha deactivates independently" \
+    test "$CROSS_ALPHA_DEACTIVATE_STATUS" -eq 0
+
+assert "alpha command is removed after deactivation" \
+    test -z "${CZE_CMD[cross-alpha]-}"
+
+assert "beta remains active after alpha deactivation" \
+    test "${CZE_STATE[test.crossbeta]-}" = active
+
+assert "beta command survives alpha deactivation" \
+    test "${CZE_CMD[cross-beta]-}" = cze_test_crossbeta____command
+
+assert "shared dependency remains active after alpha deactivation" \
+    test "${CZE_STATE[test.crossbase]-}" = active
+
+# 4. Shared dependency cannot deactivate while beta requires it.
+CROSS_BASE_DEACTIVATE_STATUS=0
+cze_deactivate test.crossbase >/dev/null 2>&1 || \
+    CROSS_BASE_DEACTIVATE_STATUS=$?
+
+assert "shared dependency deactivation is blocked" \
+    test "$CROSS_BASE_DEACTIVATE_STATUS" -ne 0
+
+assert "blocked shared dependency remains active" \
+    test "${CZE_STATE[test.crossbase]-}" = active
+
+assert "remaining dependent still executes" \
+    test "$("${CZE_CMD[cross-beta]}")" = CROSS_BETA_OK
+
+# 5. Unload remaining dependent, then its dependency.
+CROSS_BETA_DEACTIVATE_STATUS=0
+cze_deactivate test.crossbeta >/dev/null 2>&1 || \
+    CROSS_BETA_DEACTIVATE_STATUS=$?
+
+assert "beta deactivates successfully" \
+    test "$CROSS_BETA_DEACTIVATE_STATUS" -eq 0
+
+assert "beta command is removed" \
+    test -z "${CZE_CMD[cross-beta]-}"
+
+CROSS_BASE_DEACTIVATE_STATUS=0
+cze_deactivate test.crossbase >/dev/null 2>&1 || \
+    CROSS_BASE_DEACTIVATE_STATUS=$?
+
+assert "shared dependency deactivates after dependents" \
+    test "$CROSS_BASE_DEACTIVATE_STATUS" -eq 0
+
+# 6. Failure in one extension does not damage unrelated extensions.
+CROSS_SOLO_STATUS=0
+cze_load test.crosssolo >/dev/null 2>&1 || CROSS_SOLO_STATUS=$?
+
+assert "independent extension loads successfully" \
+    test "$CROSS_SOLO_STATUS" -eq 0
+
+CROSS_FAIL_STATUS=0
+cze_load test.crossfail >/dev/null 2>&1 || CROSS_FAIL_STATUS=$?
+
+assert "failing extension is rejected" \
+    test "$CROSS_FAIL_STATUS" -ne 0
+
+assert "failed extension enters failed state" \
+    test "${CZE_STATE[test.crossfail]-}" = failed
+
+assert "failed extension command is rolled back" \
+    test -z "${CZE_CMD[cross-fail]-}"
+
+assert "unrelated extension remains active after failure" \
+    test "${CZE_STATE[test.crosssolo]-}" = active
+
+assert "unrelated extension command remains operational" \
+    test "$("${CZE_CMD[cross-solo]}")" = CROSS_SOLO_OK
+
+# 7. Rescan while multiple extensions are active.
+CROSS_ALPHA_STATUS=0
+cze_load test.crossalpha >/dev/null 2>&1 || CROSS_ALPHA_STATUS=$?
+
+assert "second independent extension loads before rescan" \
+    test "$CROSS_ALPHA_STATUS" -eq 0
+
+make_fixture crosslate
+cat > "$TMP/fixtures/crosslate/extension.conf" <<'EOF'
+id=test.crosslate
+name=Cross Extension Late Discovery
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+
+cat > "$TMP/fixtures/crosslate/extension.zsh" <<'EOF'
+cze_test_crosslate____command() { print CROSS_LATE_OK; }
+
+cze_test_crosslate____activate() {
+    cze_register_command cross-late cze_test_crosslate____command
+}
+EOF
+
+cze_find_extensions
+
+assert "rescan discovers newly added extension" \
+    test -n "${CZE_DIR[test.crosslate]-}"
+
+assert "rescan retains alpha discovery entry" \
+    test -n "${CZE_DIR[test.crossalpha]-}"
+
+assert "rescan retains solo discovery entry" \
+    test -n "${CZE_DIR[test.crosssolo]-}"
+
+assert "rescan preserves alpha active state" \
+    test "${CZE_STATE[test.crossalpha]-}" = active
+
+assert "rescan preserves solo active state" \
+    test "${CZE_STATE[test.crosssolo]-}" = active
+
+CROSS_LATE_STATUS=0
+cze_load test.crosslate >/dev/null 2>&1 || CROSS_LATE_STATUS=$?
+
+assert "newly discovered extension loads successfully" \
+    test "$CROSS_LATE_STATUS" -eq 0
+
+assert "newly discovered command executes" \
+    test "$("${CZE_CMD[cross-late]}")" = CROSS_LATE_OK
+
+# 8. Deactivation remains isolated after a discovery rescan.
+CROSS_LATE_DEACTIVATE_STATUS=0
+cze_deactivate test.crosslate >/dev/null 2>&1 || \
+    CROSS_LATE_DEACTIVATE_STATUS=$?
+
+assert "late extension deactivates successfully" \
+    test "$CROSS_LATE_DEACTIVATE_STATUS" -eq 0
+
+assert "late command is removed" \
+    test -z "${CZE_CMD[cross-late]-}"
+
+assert "solo command survives late extension deactivation" \
+    test "$("${CZE_CMD[cross-solo]}")" = CROSS_SOLO_OK
+
+# 9. Repeated load/deactivate cycles must not leak registrations.
+CROSS_SOLO_DEACTIVATE_STATUS=0
+cze_deactivate test.crosssolo >/dev/null 2>&1 || \
+    CROSS_SOLO_DEACTIVATE_STATUS=$?
+
+assert "solo deactivates before lifecycle repetition" \
+    test "$CROSS_SOLO_DEACTIVATE_STATUS" -eq 0
+
+for cycle in 1 2 3; do
+    CYCLE_LOAD_STATUS=0
+    cze_load test.crosssolo >/dev/null 2>&1 || CYCLE_LOAD_STATUS=$?
+
+    assert "lifecycle cycle $cycle loads successfully" \
+        test "$CYCLE_LOAD_STATUS" -eq 0
+
+    assert "lifecycle cycle $cycle registers command" \
+        test "${CZE_CMD[cross-solo]-}" = cze_test_crosssolo____command
+
+    CYCLE_DEACTIVATE_STATUS=0
+    cze_deactivate test.crosssolo >/dev/null 2>&1 || \
+        CYCLE_DEACTIVATE_STATUS=$?
+
+    assert "lifecycle cycle $cycle deactivates successfully" \
+        test "$CYCLE_DEACTIVATE_STATUS" -eq 0
+
+    assert "lifecycle cycle $cycle removes command registration" \
+        test -z "${CZE_CMD[cross-solo]-}"
+
+    assert "lifecycle cycle $cycle leaves extension inactive" \
+        test "${CZE_STATE[test.crosssolo]-}" = inactive
+done
+
+# 10. Final cleanup of remaining active fixtures.
+CROSS_ALPHA_DEACTIVATE_STATUS=0
+cze_deactivate test.crossalpha >/dev/null 2>&1 || \
+    CROSS_ALPHA_DEACTIVATE_STATUS=$?
+
+assert "final alpha cleanup succeeds" \
+    test "$CROSS_ALPHA_DEACTIVATE_STATUS" -eq 0
+
+CROSS_BASE_DEACTIVATE_STATUS=0
+cze_deactivate test.crossbase >/dev/null 2>&1 || \
+    CROSS_BASE_DEACTIVATE_STATUS=$?
+
+assert "final shared dependency cleanup succeeds" \
+    test "$CROSS_BASE_DEACTIVATE_STATUS" -eq 0
 
 print "\n================================="
 print "Passed: $PASS"

@@ -11,6 +11,11 @@ typeset -gA CZE_DIR
 typeset -gA CZE_STATE
 typeset -gA CZE_CMD
 typeset -gA CZE_CMD_OWNER
+typeset -gA CZE_HOOK_OWNER
+typeset -gA CZE_COMPLETION_OWNER
+typeset -gA CZE_COMPLETION_FUNCTION
+typeset -gA CZE_COMPLETION_PREVIOUS
+typeset -gA CZE_COMPLETION_HAD_PREVIOUS
 
 typeset -ga CZE_DEPS
 typeset -ga CZE_LOAD_STACK
@@ -175,6 +180,191 @@ cze_unregister_owned_commands() {
     done
 }
 
+
+cze_register_hook() {
+    local hook="${1-}"
+    local function_name="${2-}"
+    local current="$CZE_CURRENT"
+    local prefix hook_key hook_array
+    local -a existing_hooks
+
+    if [[ -z "$current" ]]; then
+        CZE_LOAD_ERROR="Hook registration outside extension context"
+        return 1
+    fi
+
+    case "$hook" in
+        precmd|preexec|chpwd|periodic|zshaddhistory|zshexit)
+            ;;
+        *)
+            CZE_LOAD_ERROR="Unsupported shell hook: $hook"
+            return 1
+            ;;
+    esac
+
+    prefix="$(cze_namespace "$current")"
+
+    if [[ "$function_name" != ${prefix}* ]]; then
+        CZE_LOAD_ERROR="Hook function ownership violation: $function_name"
+        return 1
+    fi
+
+    if (( ! $+functions[$function_name] )); then
+        CZE_LOAD_ERROR="Hook function not defined: $function_name"
+        return 1
+    fi
+
+    hook_key="${hook}:${function_name}"
+
+    if [[ -n "${CZE_HOOK_OWNER[$hook_key]-}" ]]; then
+        CZE_LOAD_ERROR="Duplicate hook registration: $hook $function_name"
+        return 1
+    fi
+
+    # Do not claim a callback that was already installed independently.
+    hook_array="${hook}_functions"
+    existing_hooks=()
+
+    if (( $+parameters[$hook_array] )); then
+        existing_hooks=("${(@P)hook_array}")
+    fi
+
+    if (( ${existing_hooks[(Ie)$function_name]} > 0 )); then
+        CZE_LOAD_ERROR="Hook callback already registered: $hook $function_name"
+        return 1
+    fi
+
+    autoload -Uz add-zsh-hook
+
+    if ! add-zsh-hook "$hook" "$function_name"; then
+        CZE_LOAD_ERROR="Unable to register hook: $hook $function_name"
+        return 1
+    fi
+
+    CZE_HOOK_OWNER[$hook_key]="$current"
+    return 0
+}
+
+cze_unregister_owned_hooks() {
+    local id="$1"
+    local key hook function_name
+
+    autoload -Uz add-zsh-hook
+
+    for key in "${(@k)CZE_HOOK_OWNER}"; do
+        if [[ "${CZE_HOOK_OWNER[$key]}" == "$id" ]]; then
+            hook="${key%%:*}"
+            function_name="${key#*:}"
+
+            # The registry is authoritative. Removal is intentionally
+            # idempotent if the callback was already removed externally.
+            add-zsh-hook -d "$hook" "$function_name" >/dev/null 2>&1 || true
+
+            unset "CZE_HOOK_OWNER[$key]"
+        fi
+    done
+}
+
+cze_register_completion() {
+    local command="${1-}"
+    local function_name="${2-}"
+    local current="$CZE_CURRENT"
+    local prefix previous=""
+    local had_previous=0
+
+    if [[ -z "$current" ]]; then
+        CZE_LOAD_ERROR="Completion registration outside extension context"
+        return 1
+    fi
+
+    if [[ -z "$command" || -z "$function_name" ]]; then
+        CZE_LOAD_ERROR="Completion registration requires a command and function"
+        return 1
+    fi
+
+    if [[ -z "${CZE_CMD[$command]-}" || "${CZE_CMD_OWNER[$command]-}" != "$current" ]]; then
+        CZE_LOAD_ERROR="Completion command is not owned by extension $current: $command"
+        return 1
+    fi
+
+    if [[ -n "${CZE_COMPLETION_OWNER[$command]-}" ]]; then
+        CZE_LOAD_ERROR="Duplicate completion registration: $command"
+        return 1
+    fi
+
+    prefix="$(cze_namespace "$current")"
+    if [[ "$function_name" != ${prefix}* ]]; then
+        CZE_LOAD_ERROR="Completion function ownership violation: $function_name"
+        return 1
+    fi
+
+    if (( ! $+functions[$function_name] )); then
+        CZE_LOAD_ERROR="Completion function not defined: $function_name"
+        return 1
+    fi
+
+    if (( ! $+functions[compdef] || ! $+parameters[_comps] )); then
+        CZE_LOAD_ERROR="Completion system is not initialized"
+        return 1
+    fi
+
+    if [[ -n "${_comps[$command]-}" ]]; then
+        previous="${_comps[$command]}"
+        had_previous=1
+    fi
+
+    if ! compdef "$function_name" "$command"; then
+        CZE_LOAD_ERROR="Unable to register completion: $command"
+        if (( had_previous )); then
+            _comps[$command]="$previous"
+        else
+            unset "_comps[$command]"
+        fi
+        return 1
+    fi
+
+    if [[ "${_comps[$command]-}" != "$function_name" ]]; then
+        CZE_LOAD_ERROR="Completion mapping was not installed: $command"
+        if (( had_previous )); then
+            _comps[$command]="$previous"
+        else
+            unset "_comps[$command]"
+        fi
+        return 1
+    fi
+
+    CZE_COMPLETION_OWNER[$command]="$current"
+    CZE_COMPLETION_FUNCTION[$command]="$function_name"
+    CZE_COMPLETION_PREVIOUS[$command]="$previous"
+    CZE_COMPLETION_HAD_PREVIOUS[$command]="$had_previous"
+
+    return 0
+}
+
+cze_unregister_owned_completions() {
+    local id="$1"
+    local command
+
+    for command in "${(@k)CZE_COMPLETION_OWNER}"; do
+        if [[ "${CZE_COMPLETION_OWNER[$command]}" == "$id" ]]; then
+            # Do not overwrite a mapping changed by another component.
+            if (( $+parameters[_comps] )) &&
+                [[ "${_comps[$command]-}" == "${CZE_COMPLETION_FUNCTION[$command]}" ]]; then
+                if [[ "${CZE_COMPLETION_HAD_PREVIOUS[$command]-0}" == "1" ]]; then
+                    _comps[$command]="${CZE_COMPLETION_PREVIOUS[$command]}"
+                else
+                    unset "_comps[$command]"
+                fi
+            fi
+
+            unset "CZE_COMPLETION_OWNER[$command]"
+            unset "CZE_COMPLETION_FUNCTION[$command]"
+            unset "CZE_COMPLETION_PREVIOUS[$command]"
+            unset "CZE_COMPLETION_HAD_PREVIOUS[$command]"
+        fi
+    done
+}
+
 cze_find_extensions() {
     local dir manifest id
 
@@ -291,6 +481,8 @@ cze_load_internal() {
     if (( $+functions[$fn] )); then
         "$fn" || {
             cze_unregister_owned_commands "$id"
+            cze_unregister_owned_hooks "$id"
+            cze_unregister_owned_completions "$id"
 
             local cleanup_fn="${prefix}__cleanup"
             if (( $+functions[$cleanup_fn] )); then
@@ -313,6 +505,8 @@ cze_load_internal() {
     if (( $+functions[$fn] )); then
         "$fn" || {
             cze_unregister_owned_commands "$id"
+            cze_unregister_owned_hooks "$id"
+            cze_unregister_owned_completions "$id"
 
             local cleanup_fn="${prefix}__cleanup"
             if (( $+functions[$cleanup_fn] )); then
@@ -417,6 +611,8 @@ cze_deactivate() {
     fi
 
     cze_unregister_owned_commands "$id"
+            cze_unregister_owned_hooks "$id"
+            cze_unregister_owned_completions "$id"
 
     fn="${prefix}__cleanup"
     if (( $+functions[$fn] )); then
