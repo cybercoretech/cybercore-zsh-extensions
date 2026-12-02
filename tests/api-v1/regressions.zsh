@@ -426,6 +426,25 @@ cze_test_crossfail____activate() {
 }
 EOF
 
+make_fixture crossdepfail
+cat > "$TMP/fixtures/crossdepfail/extension.conf" <<'EOF'
+id=test.crossdepfail
+name=Cross Extension Shared Dependency Failure
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+dependency.required=test.crossbase
+EOF
+
+cat > "$TMP/fixtures/crossdepfail/extension.zsh" <<'EOF'
+cze_test_crossdepfail____command() { print CROSS_DEP_FAIL_COMMAND; }
+
+cze_test_crossdepfail____activate() {
+    cze_register_command cross-dep-fail cze_test_crossdepfail____command || return 1
+    return 1
+}
+EOF
+
 cze_find_extensions
 
 print "\nCyberCore API v1 Regression Tests"
@@ -1076,6 +1095,50 @@ assert "alpha command executes independently" \
 
 assert "beta command executes independently" \
     test "$("${CZE_CMD[cross-beta]}")" = CROSS_BETA_OK
+
+# Shared-dependency activation failure isolation.
+CROSS_DEP_FAIL_PRIOR_CURRENT="$CZE_CURRENT"
+CROSS_DEP_FAIL_STATUS=0
+cze_load test.crossdepfail >/dev/null 2>&1 || CROSS_DEP_FAIL_STATUS=$?
+
+assert "shared-dependency failing extension is rejected" \
+    test "$CROSS_DEP_FAIL_STATUS" -ne 0
+
+assert "shared-dependency failing extension enters failed state" \
+    test "${CZE_STATE[test.crossdepfail]-}" = failed
+
+assert "shared-dependency failure rolls back only its command" \
+    test -z "${CZE_CMD[cross-dep-fail]-}"
+
+assert "shared dependency remains active after dependent failure" \
+    test "${CZE_STATE[test.crossbase]-}" = active
+
+assert "healthy alpha remains active after dependent failure" \
+    test "${CZE_STATE[test.crossalpha]-}" = active
+
+assert "healthy beta remains active after dependent failure" \
+    test "${CZE_STATE[test.crossbeta]-}" = active
+
+assert "shared base command survives dependent failure" \
+    test "${CZE_CMD[cross-base]-}" = cze_test_crossbase____command
+
+assert "alpha command survives dependent failure" \
+    test "${CZE_CMD[cross-alpha]-}" = cze_test_crossalpha____command
+
+assert "beta command survives dependent failure" \
+    test "${CZE_CMD[cross-beta]-}" = cze_test_crossbeta____command
+
+assert "alpha remains executable after dependent failure" \
+    test "$("${CZE_CMD[cross-alpha]}")" = CROSS_ALPHA_OK
+
+assert "beta remains executable after dependent failure" \
+    test "$("${CZE_CMD[cross-beta]}")" = CROSS_BETA_OK
+
+assert "shared dependency remains executable after dependent failure" \
+    test "$("${CZE_CMD[cross-base]}")" = CROSS_BASE_OK
+
+assert "failed dependent restores the previous extension context" \
+    test "$CZE_CURRENT" = "$CROSS_DEP_FAIL_PRIOR_CURRENT"
 
 # 3. One dependent can deactivate without affecting the other.
 CROSS_ALPHA_DEACTIVATE_STATUS=0
