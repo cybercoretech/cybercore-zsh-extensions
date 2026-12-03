@@ -9,6 +9,16 @@ Copy `log-summarizer.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/log-summarizer.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-log-summarizer)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cls` then belongs to the loader: `cze unload zsh-log-summarizer` removes it and `cze load zsh-log-summarizer` brings it back. Use one way or the other: if `log-summarizer.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh
