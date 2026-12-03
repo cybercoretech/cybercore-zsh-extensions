@@ -214,13 +214,11 @@ print owner=\${CZE_CMD_OWNER[$cmd]-}"
         test "$OUT" = "$STANDALONE"
 
     # Compare plain name arrays: ${(k)functions:|x} would compare bodies.
-    # Allowed: add-zsh-hook (zsh's own, autoloaded by the core) and, until
-    # the core removes them, the entrypoint's activate/cleanup functions.
-    ns="cze_${id//[^a-zA-Z0-9]/_}__"
+    # Allowed: add-zsh-hook only (zsh's own, autoloaded by the core).
     zplain "source \"\$PLUGIN\"; before=(\${(k)functions})
 cze load $id >/dev/null; cze unload $id >/dev/null
 after=(\${(k)functions}); left=(\${after:|before})
-allowed=(add-zsh-hook ${ns}__activate ${ns}__cleanup); left=(\${left:|allowed})
+allowed=(add-zsh-hook); left=(\${left:|allowed})
 print -r -- \"left=[\${(j: :)left}]\""
     assert "$id: unloading leaves no functions behind" \
         test "$OUT" = "left=[]"

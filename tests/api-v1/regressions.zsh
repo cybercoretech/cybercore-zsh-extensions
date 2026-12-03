@@ -1557,6 +1557,111 @@ assert "removing the wrapper restores the PATH program" \
     test "$(cze-path-tool)" = PATH_PROGRAM
 path=("${(@)path:#$TMP/bin}")
 
+# 15. An extension that is no longer active leaves no lifecycle functions.
+# lifecycle_left NS: print the lifecycle functions still defined for NS.
+lifecycle_left() {
+    local ns="$1" fn
+    local -a left
+    for fn in initialize activate deactivate cleanup; do
+        (( ${+functions[${ns}__$fn]} )) && left+=("$fn")
+    done
+    print -r -- "${(j: :)left}"
+}
+
+typeset -gi LC_ACTIVATIONS=0
+command_fixture lcfull test.lcfull '
+cze_test_lcfull____command() { print LC_OK; }
+cze_test_lcfull____initialize() { :; }
+cze_test_lcfull____activate() {
+    (( LC_ACTIVATIONS++ ))
+    cze_register_command lc-full cze_test_lcfull____command
+}
+cze_test_lcfull____deactivate() { :; }
+cze_test_lcfull____cleanup() { :; }'
+
+command_fixture lcinitfail test.lcinitfail '
+cze_test_lcinitfail____initialize() { return 1; }
+cze_test_lcinitfail____activate() { :; }
+cze_test_lcinitfail____cleanup() { :; }'
+
+command_fixture lcactfail test.lcactfail '
+cze_test_lcactfail____activate() { return 1; }
+cze_test_lcactfail____deactivate() { :; }
+cze_test_lcactfail____cleanup() { :; }'
+
+command_fixture lcdeactfail test.lcdeactfail '
+cze_test_lcdeactfail____activate() { :; }
+cze_test_lcdeactfail____deactivate() { return 1; }
+cze_test_lcdeactfail____cleanup() { :; }'
+
+command_fixture lccleanfail test.lccleanfail '
+cze_test_lccleanfail____activate() { :; }
+cze_test_lccleanfail____cleanup() { return 1; }'
+
+command_fixture lcentryfail test.lcentryfail '
+cze_test_lcentryfail____activate() { :; }
+cze_test_lcentryfail____cleanup() { :; }
+return 1'
+
+command_fixture lcother test.lcother '
+cze_test_lcother____activate() { :; }
+cze_test_lcother____cleanup() { :; }'
+
+cze_find_extensions
+cze_load test.lcother >/dev/null 2>&1
+cze_load test.lcfull >/dev/null 2>&1
+
+assert "an active extension keeps its lifecycle functions" \
+    test "$(lifecycle_left cze_test_lcfull__)" = "initialize activate deactivate cleanup"
+
+cze_deactivate test.lcfull >/dev/null 2>&1
+assert "deactivation removes all four lifecycle functions" \
+    test -z "$(lifecycle_left cze_test_lcfull__)"
+assert "deactivation leaves the extension's other functions to its cleanup" \
+    test "${+functions[cze_test_lcfull____command]}" -eq 1
+assert "other active extensions keep their lifecycle functions" \
+    test "$(lifecycle_left cze_test_lcother__)" = "activate cleanup"
+
+LC_RELOAD_STATUS=0
+cze_load test.lcfull >/dev/null 2>&1 || LC_RELOAD_STATUS=$?
+assert "an extension reloads after its lifecycle functions were removed" \
+    test "$LC_RELOAD_STATUS" -eq 0 -a "$LC_ACTIVATIONS" -eq 2
+assert "reloading defines the lifecycle functions again" \
+    test "$(lifecycle_left cze_test_lcfull__)" = "initialize activate deactivate cleanup"
+assert "the reloaded extension's command works" test "$(lc-full)" = LC_OK
+cze_deactivate test.lcfull >/dev/null 2>&1
+
+cze_load test.lcinitfail >/dev/null 2>&1
+assert "initialization rollback removes the lifecycle functions" \
+    test "${CZE_STATE[test.lcinitfail]-}" = failed -a \
+        -z "$(lifecycle_left cze_test_lcinitfail__)"
+
+cze_load test.lcactfail >/dev/null 2>&1
+assert "activation rollback removes the lifecycle functions" \
+    test "${CZE_STATE[test.lcactfail]-}" = failed -a \
+        -z "$(lifecycle_left cze_test_lcactfail__)"
+
+cze_load test.lcentryfail >/dev/null 2>&1
+assert "a failed entrypoint leaves no lifecycle functions" \
+    test "${CZE_STATE[test.lcentryfail]-}" = failed -a \
+        -z "$(lifecycle_left cze_test_lcentryfail__)"
+
+cze_load test.lcdeactfail >/dev/null 2>&1
+LC_DEACT_STATUS=0
+cze_deactivate test.lcdeactfail >/dev/null 2>&1 || LC_DEACT_STATUS=$?
+assert "a failed deactivate hook keeps the extension active" \
+    test "$LC_DEACT_STATUS" -ne 0 -a "${CZE_STATE[test.lcdeactfail]-}" = active
+assert "a failed deactivate hook keeps the lifecycle functions for a retry" \
+    test "$(lifecycle_left cze_test_lcdeactfail__)" = "activate deactivate cleanup"
+
+cze_load test.lccleanfail >/dev/null 2>&1
+cze_deactivate test.lccleanfail >/dev/null 2>&1
+assert "a cleanup failure during deactivation still removes them" \
+    test "${CZE_STATE[test.lccleanfail]-}" = failed -a \
+        -z "$(lifecycle_left cze_test_lccleanfail__)"
+
+cze_deactivate test.lcother >/dev/null 2>&1
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"

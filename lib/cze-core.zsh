@@ -393,6 +393,20 @@ cze_unregister_owned_completions() {
     done
 }
 
+# Remove an extension's lifecycle functions once it is no longer active.
+# Loading sources the entrypoint again, which defines them anew. Only
+# these four names are touched; anything else is the extension's cleanup.
+cze_remove_lifecycle_functions() {
+    local prefix fn
+    prefix="$(cze_namespace "$1")"
+
+    for fn in initialize activate deactivate cleanup; do
+        (( ${+functions[${prefix}__$fn]} )) && unfunction "${prefix}__$fn"
+    done
+
+    return 0
+}
+
 cze_find_extensions() {
     local root dir manifest id
 
@@ -503,6 +517,7 @@ cze_load_internal() {
     fi
 
     source "$dir/$entrypoint" || {
+        cze_remove_lifecycle_functions "$id"
         CZE_LOAD_ERROR="Entrypoint failed: $id"
         CZE_STATE[$id]="failed"
         return 1
@@ -527,6 +542,7 @@ cze_load_internal() {
                 }
             fi
 
+            cze_remove_lifecycle_functions "$id"
             CZE_CURRENT="$prior"
             CZE_LOAD_ERROR="Initialization failed: $id"
             CZE_STATE[$id]="failed"
@@ -551,6 +567,7 @@ cze_load_internal() {
                 }
             fi
 
+            cze_remove_lifecycle_functions "$id"
             CZE_CURRENT="$prior"
             CZE_LOAD_ERROR="Activation failed: $id"
             CZE_STATE[$id]="failed"
@@ -650,6 +667,7 @@ cze_deactivate() {
     fn="${prefix}__cleanup"
     if (( $+functions[$fn] )); then
         "$fn" || {
+            cze_remove_lifecycle_functions "$id"
             CZE_CURRENT="$prior"
             CZE_LOAD_ERROR="Cleanup failed: $id"
             CZE_STATE[$id]="failed"
@@ -657,6 +675,7 @@ cze_deactivate() {
         }
     fi
 
+    cze_remove_lifecycle_functions "$id"
     CZE_CURRENT="$prior"
     CZE_STATE[$id]="inactive"
 
