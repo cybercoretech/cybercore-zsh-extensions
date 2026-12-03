@@ -236,6 +236,43 @@ cze status | grep -c ': active\$'"
 assert "all command-only migrations load together" \
     test "$OUT" = "${#ALL_IDS[@]}"
 
+# 6. The cssh clash: zsh-shellcheck-on-save's command is `cslint`, so
+# `cssh` belongs to zsh-ssh-context alone (standalone files).
+SCOS="source \"\$EXT/zsh-shellcheck-on-save/shellcheck-on-save.zsh\""
+SSHC="source \"\$EXT/zsh-ssh-context/ssh-context.zsh\""
+
+zplain "$SCOS; whence -w cslint; whence -w cssh || print no-cssh
+print -r -- \"helpers=[\${(j: :)\${(k)functions[(I)_cssh_*]}}]\""
+assert "shellcheck-on-save defines cslint" contains "$OUT" "cslint: function"
+assert "shellcheck-on-save no longer defines cssh" contains "$OUT" "no-cssh"
+assert "shellcheck-on-save defines no _cssh_ helpers" \
+    contains "$OUT" "helpers=[]"
+
+zplain "$SCOS; print -r -- \"pre=\${(j:,:)preexec_functions} post=\${(j:,:)precmd_functions}\""
+assert "shellcheck-on-save hooks use the cslint prefix" \
+    test "$OUT" = "pre=_cslint_preexec post=_cslint_precmd"
+
+zplain "$SCOS; cslint status"
+assert "cslint status reports under its new name" contains "$OUT" "[cslint]"
+
+zplain "$SCOS; $SSHC; cssh path; whence -w cslint"
+assert "with both sourced, cssh is zsh-ssh-context's" \
+    contains "$OUT" "ssh-context/hosts"
+assert "with both sourced, cslint still works" \
+    contains "$OUT" "cslint: function"
+
+zplain "CSLINT_DISABLE=1; $SCOS; print -r -- \"hooks=[\${(j:,:)precmd_functions-}]\""
+assert "CSLINT_DISABLE=1 adds no hooks" test "$OUT" = "hooks=[]"
+
+zplain "CSSH_DISABLE=1; $SCOS; print -r -- \"hooks=[\${(j:,:)precmd_functions-}]\""
+assert "the old CSSH_DISABLE=1 still adds no hooks" test "$OUT" = "hooks=[]"
+
+zplain "CSSH_EXTS='.foo'; $SCOS; print -r -- \"exts=\$CSLINT_EXTS\""
+assert "the old CSSH_EXTS is still honoured" test "$OUT" = "exts=.foo"
+
+zplain "CSLINT_EXTS='.bar'; CSSH_EXTS='.foo'; $SCOS; print -r -- \"exts=\$CSLINT_EXTS\""
+assert "CSLINT_EXTS wins over the old CSSH_EXTS" test "$OUT" = "exts=.bar"
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"

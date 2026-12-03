@@ -7,28 +7,31 @@
 # installed) on it. Reports only; never modifies files.
 #
 # Commands:
-#   cssh-status   Show whether shellcheck is available
-#   cssh <file>   Lint a specific file now
+#   cslint status   Show whether shellcheck is available
+#   cslint <file>   Lint a specific file now
 #
 # Configuration:
-#   CSSH_DISABLE=1        Disable the post-edit check
-#   CSSH_EXTS            Space-separated extensions (default: .sh .zsh .bash)
+#   CSLINT_DISABLE=1     Disable the post-edit check
+#   CSLINT_EXTS          Space-separated extensions (default: .sh .zsh .bash)
+#
+# Renamed from `cssh`, which zsh-ssh-context also uses. The old
+# CSSH_DISABLE and CSSH_EXTS settings are still read.
 
-typeset -g CSSH_DISABLE="${CSSH_DISABLE:-}"
-typeset -g CSSH_EXTS="${CSSH_EXTS:-.sh .zsh .bash}"
+typeset -g CSLINT_DISABLE="${CSLINT_DISABLE:-${CSSH_DISABLE:-}}"
+typeset -g CSLINT_EXTS="${CSLINT_EXTS:-${CSSH_EXTS:-.sh .zsh .bash}}"
 
-_cssh_is_shell_file() {
+_cslint_is_shell_file() {
   local f="$1" ext
-  for ext in "${(@z)CSSH_EXTS}"; do
+  for ext in "${(@z)CSLINT_EXTS}"; do
     [[ "$f" == *"$ext" ]] && return 0
   done
   return 1
 }
 
-_cssh_lint() {
+_cslint_lint() {
   (( $+commands[shellcheck] )) || return 0
   local f="$1"
-  _cssh_is_shell_file "$f" || return 0
+  _cslint_is_shell_file "$f" || return 0
   # Skip huge files and non-regular files.
   [[ -f "$f" ]] || return 0
   (( $(stat -c%s -- "$f" 2>/dev/null || echo 0) > 200000 )) && return 0
@@ -41,7 +44,7 @@ _cssh_lint() {
 }
 
 # Track files written via common shell-writing commands.
-_cssh_preexec() {
+_cslint_preexec() {
   local cmd="$1"
   case "$cmd" in
     *" > "*|*">>"*|*tee\ *|*sed\ -i*|*"mv "*|*"cp "*)
@@ -50,36 +53,36 @@ _cssh_preexec() {
       toks=( "${(@z)cmd}" )
       local t
       for t in "${toks[@]}"; do
-        _cssh_is_shell_file "$t" && { CSSH_LAST="$t"; break }
+        _cslint_is_shell_file "$t" && { CSLINT_LAST="$t"; break }
       done
       ;;
   esac
 }
 
-_cssh_precmd() {
-  [[ -n "${CSSH_DISABLE:-}" || -z "${CSSH_LAST:-}" ]] && return 0
-  local f="$CSSH_LAST"
-  CSSH_LAST=""
+_cslint_precmd() {
+  [[ -n "${CSLINT_DISABLE:-}${CSSH_DISABLE:-}" || -z "${CSLINT_LAST:-}" ]] && return 0
+  local f="$CSLINT_LAST"
+  CSLINT_LAST=""
   # Only lint if the file is newer than ~2s ago and exists.
-  [[ -f "$f" ]] && _cssh_lint "$f"
+  [[ -f "$f" ]] && _cslint_lint "$f"
 }
 
-cssh() {
+cslint() {
   case "${1:-status}" in
     status)
       if (( $+commands[shellcheck] )); then
-        print -P "%F{green}[cssh]%f shellcheck found: $(whence -p shellcheck)"
+        print -P "%F{green}[cslint]%f shellcheck found: $(whence -p shellcheck)"
       else
-        print -P "%F{yellow}[cssh]%f shellcheck not installed — install for lint-on-edit."
+        print -P "%F{yellow}[cslint]%f shellcheck not installed — install for lint-on-edit."
       fi
       ;;
     ""|--help|-h) sed -n '2,18p' "$0" ;;
-    *) _cssh_lint "$1" ;;
+    *) _cslint_lint "$1" ;;
   esac
 }
 
-if [[ -z "${CSSH_DISABLE:-}" ]]; then
+if [[ -z "${CSLINT_DISABLE:-}" ]]; then
   autoload -Uz add-zsh-hook
-  add-zsh-hook preexec _cssh_preexec
-  add-zsh-hook precmd _cssh_precmd
+  add-zsh-hook preexec _cslint_preexec
+  add-zsh-hook precmd _cslint_precmd
 fi

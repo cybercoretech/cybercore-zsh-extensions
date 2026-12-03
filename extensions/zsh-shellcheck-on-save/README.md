@@ -14,15 +14,17 @@ Requires `shellcheck` installed (`pacman -S shellcheck`).
 ## Usage
 
 ```zsh
-cssh status       # is shellcheck available?
-cssh script.sh    # lint a file now
+cslint status       # is shellcheck available?
+cslint script.sh    # lint a file now
 ```
+
+> Renamed from `cssh`, which [zsh-ssh-context](../zsh-ssh-context/) also uses. Replace `cssh` with `cslint` in your habits or scripts; the old `CSSH_*` settings still work.
 
 A `preexec` hook remembers shell-script-looking paths from redirect/`tee`/`sed -i`/`mv`/`cp` commands; `precmd` lints the file on the next prompt.
 
 ## Configuration
-- `CSSH_DISABLE=1` — disable the hook
-- `CSSH_EXTS` — extensions to lint (default `.sh .zsh .bash`)
+- `CSLINT_DISABLE=1` — disable the hook (old name `CSSH_DISABLE` still works)
+- `CSLINT_EXTS` — extensions to lint (default `.sh .zsh .bash`; old name `CSSH_EXTS` still works)
 
 ## Safety
 Read-only lint output.
