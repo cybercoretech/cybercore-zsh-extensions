@@ -1,0 +1,36 @@
+name: API v1
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: api-v1 zsh ${{ matrix.zsh }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04   # zsh 5.8.1, the oldest supported
+            zsh: "5.8"
+          - os: ubuntu-24.04   # zsh 5.9
+            zsh: "5.9"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+      - name: Syntax
+        run: |
+          zsh --version
+          for f in lib/*.zsh tests/api-v1/*.zsh; do
+            zsh -n "$f" || { echo "syntax error: $f"; exit 1; }
+          done
+      - name: API v1 suite
+        run: zsh tests/api-v1/run.zsh
+      - name: API v1 regressions
+        run: zsh tests/api-v1/regressions.zsh
