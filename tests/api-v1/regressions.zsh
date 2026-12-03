@@ -1299,6 +1299,9 @@ for cycle in 1 2 3; do
     assert "lifecycle cycle $cycle registers command" \
         test "${CZE_CMD[cross-solo]-}" = cze_test_crosssolo____command
 
+    assert "lifecycle cycle $cycle command is callable by name" \
+        test "$(cross-solo 2>/dev/null)" = CROSS_SOLO_OK
+
     CYCLE_DEACTIVATE_STATUS=0
     cze_deactivate test.crosssolo >/dev/null 2>&1 || \
         CYCLE_DEACTIVATE_STATUS=$?
@@ -1308,6 +1311,9 @@ for cycle in 1 2 3; do
 
     assert "lifecycle cycle $cycle removes command registration" \
         test -z "${CZE_CMD[cross-solo]-}"
+
+    assert "lifecycle cycle $cycle removes the command shim" \
+        test "${+functions[cross-solo]}" -eq 0
 
     assert "lifecycle cycle $cycle leaves extension inactive" \
         test "${CZE_STATE[test.crosssolo]-}" = inactive
@@ -1469,6 +1475,87 @@ assert "deactivation removes the command shim" \
     test "${+functions[cross-alpha]}" -eq 0
 assert "dependency deactivation removes its command shim" \
     test "${+functions[cross-base]}" -eq 0
+
+# 13. Command ownership across extensions and partial rollback.
+command_fixture() {
+    local dir="$1" id="$2" body="$3"
+
+    mkdir -p "$TMP/fixtures/$dir"
+    cat > "$TMP/fixtures/$dir/extension.conf" <<EOF
+id=$id
+name=Command Fixture
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+    print -r -- "$body" > "$TMP/fixtures/$dir/extension.zsh"
+}
+
+command_fixture cmdowner test.cmdowner '
+cze_test_cmdowner____command() { print CMD_OWNER_OK; }
+cze_test_cmdowner____activate() {
+    cze_register_command cmd-shared cze_test_cmdowner____command
+}'
+
+# Registers its own command first, then collides on the shared name.
+command_fixture cmdthief test.cmdthief '
+cze_test_cmdthief____own() { print CMD_THIEF_OWN; }
+cze_test_cmdthief____command() { print CMD_THIEF_STOLE; }
+cze_test_cmdthief____activate() {
+    cze_register_command cmd-thief-own cze_test_cmdthief____own || return 1
+    cze_register_command cmd-shared cze_test_cmdthief____command
+}'
+
+cze_find_extensions
+
+CMD_OWNER_STATUS=0
+cze_load test.cmdowner >/dev/null 2>&1 || CMD_OWNER_STATUS=$?
+assert "first extension registers the shared command name" \
+    test "$CMD_OWNER_STATUS" -eq 0 -a "$(cmd-shared)" = CMD_OWNER_OK
+
+CMD_THIEF_STATUS=0
+cze_load test.cmdthief >/dev/null 2>&1 || CMD_THIEF_STATUS=$?
+
+assert "second extension cannot take a registered command name" \
+    test "$CMD_THIEF_STATUS" -ne 0 -a "${CZE_STATE[test.cmdthief]-}" = failed
+assert "the failed load reports an activation failure" \
+    test "$CZE_LOAD_ERROR" = "Activation failed: test.cmdthief"
+assert "partial rollback removes the earlier command shim" \
+    test "${+functions[cmd-thief-own]}" -eq 0
+assert "partial rollback clears the earlier command registration" \
+    test -z "${CZE_CMD[cmd-thief-own]-}"
+assert "rollback keeps the first owner's registration" \
+    test "${CZE_CMD_OWNER[cmd-shared]-}" = test.cmdowner
+assert "rollback keeps the first owner's command callable" \
+    test "$(cmd-shared)" = CMD_OWNER_OK
+
+cze_deactivate test.cmdowner >/dev/null 2>&1
+assert "owner deactivation removes the shared command shim" \
+    test "${+functions[cmd-shared]}" -eq 0
+
+# 14. Programs on $PATH may be wrapped: only shell names are protected.
+mkdir -p "$TMP/bin"
+print -r -- '#!/bin/sh
+echo PATH_PROGRAM' > "$TMP/bin/cze-path-tool"
+chmod +x "$TMP/bin/cze-path-tool"
+path=("$TMP/bin" $path)
+rehash
+
+cze_test_pathwrap____command() { print PATH_WRAPPED; }
+
+CZE_CURRENT="test.pathwrap"
+PATH_WRAP_STATUS=0
+cze_register_command cze-path-tool cze_test_pathwrap____command ||
+    PATH_WRAP_STATUS=$?
+CZE_CURRENT=""
+
+assert "a command may wrap a program on PATH" \
+    test "$PATH_WRAP_STATUS" -eq 0 -a "$(cze-path-tool)" = PATH_WRAPPED
+
+cze_unregister_owned_commands test.pathwrap
+assert "removing the wrapper restores the PATH program" \
+    test "$(cze-path-tool)" = PATH_PROGRAM
+path=("${(@)path:#$TMP/bin}")
 
 print "\n================================="
 print "Passed: $PASS"
