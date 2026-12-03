@@ -1,6 +1,7 @@
 typeset -g CML_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/cybercore/memory-lane"
 mkdir -p "$CML_DIR/recipes"
 cml() {
+  setopt localoptions extendedglob  # for the ## name check; never leaks
   local action="$1"; shift
   case "$action" in
     search) [[ -n "$*" ]] || { print "Usage: cml search <term>"; return 2; }; fc -l 1 2>/dev/null | grep -i -- "$*" | tail -n 40 ;;

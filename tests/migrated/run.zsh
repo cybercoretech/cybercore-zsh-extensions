@@ -271,6 +271,26 @@ assert "the old CSSH_EXTS is still honoured" test "$OUT" = "exts=.foo"
 zplain "CSLINT_EXTS='.bar'; CSSH_EXTS='.foo'; $SCOS; print -r -- \"exts=\$CSLINT_EXTS\""
 assert "CSLINT_EXTS wins over the old CSSH_EXTS" test "$OUT" = "exts=.bar"
 
+# 7. zsh-memory-lane works in a default shell (no extendedglob), standalone.
+CML="source \"\$EXT/zsh-memory-lane/memory-lane.zsh\""
+
+zplain "$CML; cml save demo echo hi; cml show demo"
+assert "cml save and show work without extendedglob" \
+    test "$OUT" = $'Recipe saved.\necho hi'
+
+zplain "$CML; cml save 'bad name' echo hi; print rc=\$?"
+assert "cml save still rejects a name with a space" \
+    test "$OUT" = $'Usage: cml save <name> <recipe text>\nrc=2'
+
+zplain "$CML; cml save 'x^y' echo hi; print rc=\$?"
+assert "cml save still rejects a name with other characters" \
+    test "$OUT" = $'Usage: cml save <name> <recipe text>\nrc=2'
+
+zplain "$CML; cml save demo echo hi >/dev/null
+[[ -o extendedglob ]] && print leaked || print clean"
+assert "cml leaves extendedglob off in the user's shell" \
+    test "$OUT" = "clean"
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
