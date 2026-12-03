@@ -338,8 +338,7 @@ window.EXTENSIONS = [
   "category": "context and productivity",
   "file": "shellcheck-on-save.zsh",
   "cmds": [
-   "cssh-status",
-   "cssh"
+   "cslint"
   ]
  },
  {
