@@ -13,6 +13,7 @@ typeset -gA CZE_DIR
 typeset -gA CZE_STATE
 typeset -gA CZE_CMD
 typeset -gA CZE_CMD_OWNER
+typeset -gA CZE_CMD_SHIM
 typeset -gA CZE_HOOK_OWNER
 typeset -gA CZE_COMPLETION_OWNER
 typeset -gA CZE_COMPLETION_FUNCTION
@@ -146,8 +147,22 @@ cze_register_command() {
         return 1
     fi
 
+    if [[ "$name" != [a-zA-Z0-9._-]## ]]; then
+        CZE_LOAD_ERROR="Invalid command name: $name"
+        return 1
+    fi
+
     if [[ -n "${CZE_CMD[$name]-}" ]]; then
         CZE_LOAD_ERROR="Command collision: $name"
+        return 1
+    fi
+
+    # Never shadow anything the shell already resolves by this name.
+    # Expand outside (( )): there a key like a-b would be read as maths.
+    # reswords is an array, so it is searched rather than subscripted.
+    if [[ "${+functions[$name]}${+aliases[$name]}${+builtins[$name]}" != 000 ]] ||
+        (( ${reswords[(Ie)$name]} )); then
+        CZE_LOAD_ERROR="Command collision with existing shell name: $name"
         return 1
     fi
 
@@ -164,8 +179,13 @@ cze_register_command() {
         return 1
     fi
 
+    # The shim makes the command callable by name. Its normalised body
+    # is recorded so cleanup only removes it while it is still ours.
+    functions[$name]="$function_name \"\$@\""
+
     CZE_CMD[$name]="$function_name"
     CZE_CMD_OWNER[$name]="$current"
+    CZE_CMD_SHIM[$name]="${functions[$name]}"
 
     return 0
 }
@@ -176,8 +196,14 @@ cze_unregister_owned_commands() {
 
     for name in "${(@k)CZE_CMD_OWNER}"; do
         if [[ "${CZE_CMD_OWNER[$name]}" == "$id" ]]; then
+            if (( $+functions[$name] )) &&
+                [[ "${functions[$name]}" == "${CZE_CMD_SHIM[$name]-}" ]]; then
+                unfunction "$name"
+            fi
+
             unset "CZE_CMD[$name]"
             unset "CZE_CMD_OWNER[$name]"
+            unset "CZE_CMD_SHIM[$name]"
         fi
     done
 }

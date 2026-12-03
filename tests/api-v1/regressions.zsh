@@ -1371,6 +1371,105 @@ cze_find_extensions
 assert "restoring CZE_PATH restores discovery" \
     test -n "${CZE_DIR[test.guardbase]-}"
 
+# 12. Registered commands are callable shell commands.
+cze_test_shimowner____command() {
+    print -r -- "SHIM_OK $#:$*"
+}
+
+CZE_CURRENT="test.shimowner"
+SHIM_REGISTER_STATUS=0
+cze_register_command shim-cmd cze_test_shimowner____command ||
+    SHIM_REGISTER_STATUS=$?
+
+assert "command registration installs a shim" \
+    test "$SHIM_REGISTER_STATUS" -eq 0 -a "${+functions[shim-cmd]}" -eq 1
+
+assert "shim calls the extension function with all arguments" \
+    test "$(shim-cmd one 'two words')" = "SHIM_OK 2:one two words"
+
+# An existing function keeps its name and body.
+shim-taken-fn() { print USER_FUNCTION; }
+SHIM_FN_STATUS=0
+cze_register_command shim-taken-fn cze_test_shimowner____command ||
+    SHIM_FN_STATUS=$?
+
+assert "registration over an existing function is rejected" \
+    test "$SHIM_FN_STATUS" -ne 0
+assert "rejected registration leaves the existing function intact" \
+    test "$(shim-taken-fn)" = USER_FUNCTION
+assert "rejected function collision is not recorded" \
+    test -z "${CZE_CMD[shim-taken-fn]-}"
+
+alias shim-taken-alias='print USER_ALIAS'
+SHIM_ALIAS_STATUS=0
+cze_register_command shim-taken-alias cze_test_shimowner____command ||
+    SHIM_ALIAS_STATUS=$?
+
+assert "registration over an existing alias is rejected" \
+    test "$SHIM_ALIAS_STATUS" -ne 0
+assert "rejected registration leaves the alias intact" \
+    test "${aliases[shim-taken-alias]-}" = 'print USER_ALIAS'
+assert "rejected registration defines no function behind the alias" \
+    test "${+functions[shim-taken-alias]}" -eq 0
+unalias shim-taken-alias
+
+SHIM_BUILTIN_STATUS=0
+cze_register_command cd cze_test_shimowner____command ||
+    SHIM_BUILTIN_STATUS=$?
+assert "registration over a builtin is rejected" \
+    test "$SHIM_BUILTIN_STATUS" -ne 0 -a "${+functions[cd]}" -eq 0
+
+SHIM_RESWORD_STATUS=0
+cze_register_command while cze_test_shimowner____command ||
+    SHIM_RESWORD_STATUS=$?
+assert "registration over a reserved word is rejected" \
+    test "$SHIM_RESWORD_STATUS" -ne 0 -a "${+functions[while]}" -eq 0
+
+SHIM_BADNAME_STATUS=0
+cze_register_command 'bad name' cze_test_shimowner____command ||
+    SHIM_BADNAME_STATUS=$?
+assert "command names with invalid characters are rejected" \
+    test "$SHIM_BADNAME_STATUS" -ne 0 -a -z "${CZE_CMD[bad name]-}"
+
+# A second shim, later redefined by the user, must survive cleanup.
+cze_register_command shim-redefined cze_test_shimowner____command
+shim-redefined() { print USER_REDEFINED; }
+
+CZE_CURRENT=""
+cze_unregister_owned_commands test.shimowner
+
+assert "unregistering removes the shim" \
+    test "${+functions[shim-cmd]}" -eq 0
+assert "unregistering clears the command registry" \
+    test -z "${CZE_CMD[shim-cmd]-}"
+assert "unregistering leaves a user-redefined function alone" \
+    test "$(shim-redefined)" = USER_REDEFINED
+unfunction shim-redefined shim-taken-fn
+
+# Lifecycle: rolled-back and deactivated extensions leave no shims.
+assert "activation rollback removes the command shim" \
+    test "${+functions[activatefail]}" -eq 0
+assert "dependent failure removes its command shim" \
+    test "${+functions[cross-dep-fail]}" -eq 0
+assert "deactivated extensions leave no command shims" \
+    test "${+functions[cross-alpha]}" -eq 0
+
+SHIM_LOAD_STATUS=0
+cze_load test.crossalpha >/dev/null 2>&1 || SHIM_LOAD_STATUS=$?
+
+assert "loaded extension command is callable by name" \
+    test "$SHIM_LOAD_STATUS" -eq 0 -a "$(cross-alpha)" = CROSS_ALPHA_OK
+assert "loaded dependency command is callable by name" \
+    test "$(cross-base)" = CROSS_BASE_OK
+
+cze_deactivate test.crossalpha >/dev/null 2>&1
+cze_deactivate test.crossbase >/dev/null 2>&1
+
+assert "deactivation removes the command shim" \
+    test "${+functions[cross-alpha]}" -eq 0
+assert "dependency deactivation removes its command shim" \
+    test "${+functions[cross-base]}" -eq 0
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
