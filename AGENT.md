@@ -1,0 +1,154 @@
+# Agent Instructions
+
+<!-- CYBERCORE HANDOFF START -->
+## CyberCore Zsh Extensions — Agent Handoff
+
+### Project purpose
+
+This repository contains independently usable CyberCore Zsh extensions.
+
+Core principles:
+- Extensions must remain independently usable.
+- Shared dependencies must not become unnecessary hard dependencies.
+- Commands and consequential actions require explicit user approval.
+- Reusable functionality belongs in shared abstractions only when justified.
+- Preserve existing naming, configuration, compatibility, and documentation conventions.
+- Do not silently execute commands on the user's behalf.
+
+### Repository structure
+
+- `extensions/` — individual extension implementations.
+- `tests/` — shared tests and test infrastructure.
+- `tests/api-v1/` — API v1 prototype, core, fixtures, and regression coverage.
+- `docs/` — project documentation, where present.
+
+Inspect the current tree before assuming paths or introducing new subsystems.
+
+### Extension development rules
+
+1. Inspect the target extension and neighboring implementations before editing.
+2. Keep extension-specific behavior inside its extension.
+3. Avoid unnecessary dependencies between extensions.
+4. Use established manifest and dependency mechanisms.
+5. Preserve public commands and configuration conventions unless explicitly changing them.
+6. Require approval before executing commands or consequential actions.
+7. Never expose credentials in logs, diagnostics, fixtures, or committed configuration.
+8. Update relevant tests and documentation when behavior changes.
+9. Avoid unrelated formatting, migrations, or cleanup.
+10. Inspect `git status` and diffs before staging or committing.
+11. Never discard or overwrite existing user work without authorization.
+
+### API v1 implementation
+
+The API v1 implementation currently lives under `tests/api-v1/`. It is a prototype and regression test implementation; do not assume it has been promoted to a production runtime elsewhere.
+
+Important files:
+
+- `tests/api-v1/core/cze-core.zsh`
+- `tests/api-v1/run.zsh`
+- `tests/api-v1/regressions.zsh`
+- `tests/api-v1/fixtures/`
+
+Lifecycle coverage includes:
+
+- Manifest parsing and validation.
+- Extension discovery.
+- Dependency loading and cycle detection.
+- Initialization and activation failures.
+- Registration rollback.
+- Cleanup and error reporting.
+- Command ownership and unregistration.
+- Deactivation dependency guards.
+- Shared dependency activation and retention.
+- Isolation of healthy extensions when a dependent fails.
+- Rescanning while extensions are active.
+- Repeated load/deactivate cycles.
+- Restoration of `CZE_CURRENT`.
+
+The shared-dependency rollback regression verifies that a failing dependent loses only its own registrations. The shared dependency and healthy dependents remain operational.
+
+When modifying lifecycle behavior, test both the failing extension and unaffected extensions.
+
+### Last verified repository state
+
+Last reported synchronized state:
+
+- Branch: `main`
+- HEAD: `1e4bd66`
+- Commit: `test(api-v1): cover shared dependency rollback isolation`
+- Remote: `origin/main`
+- Last reported working tree: clean and synchronized.
+
+Previously recorded API v1 regression result: **164 passed, 0 failed**.
+
+The latest comprehensive validation, commit, and push script completed successfully. It ran the API v1 runners, discovered and ran extension test runners matching its conventional filename list, performed configured syntax checks, checked the diff, pushed, fetched, and verified synchronization.
+
+Do not invent test counts for that comprehensive run: its individual logs were not included in the handoff.
+
+Historical checks:
+- API v1 prototype: 18 passed, 0 failed.
+- Earlier API v1 regression suite: 151 passed, 0 failed.
+- Expanded API v1 regression suite: 164 passed, 0 failed.
+- Previous syntax sweep: 44 scripts passed.
+- `git diff --check`: passed.
+
+These are historical results. Rerun relevant tests after making changes.
+
+### Validation workflow
+
+For API v1 changes, run:
+
+```zsh
+zsh -n tests/api-v1/run.zsh
+zsh -n tests/api-v1/regressions.zsh
+zsh tests/api-v1/run.zsh
+zsh tests/api-v1/regressions.zsh
+git diff --check
+```
+
+For broader changes, inspect and run the affected extensions' test runners and syntax checks.
+
+Previously used conventional runner names include:
+
+- `run.zsh`
+- `run.sh`
+- `test.zsh`
+- `test.sh`
+- `syntax.sh`
+- `regressions.zsh`
+
+This list is not guaranteed to cover every custom runner.
+
+Before finishing:
+1. Report exactly which tests were run.
+2. Report actual pass/fail counts.
+3. Run `git diff --check`.
+4. Review the complete diff.
+5. Report working-tree state.
+6. Do not commit or push unless explicitly requested.
+
+### Working style
+
+- Prefer small, focused, tested changes.
+- Read existing implementations before replacing them.
+- Preserve compatibility.
+- Never fabricate test results or repository state.
+- Avoid destructive operations without explicit permission.
+- Provide complete, copy-pasteable Zsh commands.
+- Keep terminal sessions open.
+- Verify changes with reproducible output.
+- Investigate unclear behavior instead of guessing.
+
+### Immediate next-agent instructions
+
+Start with:
+
+```zsh
+git status --short --branch
+git log -1 --oneline --decorate
+```
+
+Confirm the repository and branch. If HEAD differs from `1e4bd66`, inspect intervening commits and treat the current checkout as authoritative.
+
+Do not repeat completed work unnecessarily. Identify the current task, inspect the relevant implementation and tests, make the smallest justified change, and validate it.
+<!-- CYBERCORE HANDOFF END -->
