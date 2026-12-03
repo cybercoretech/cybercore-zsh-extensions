@@ -288,6 +288,31 @@ assert "interactive start-up defines cze" \
 assert "interactive start-up prints nothing else" \
     test "$OUT" = $'CLEAN_ALPHA_OK\ncze: function'
 
+# 8. The user's shell options are never changed.
+# OPTS: snapshot the options that are on, so each check can compare.
+OPTS='o() { setopt | sort | tr "\n" " "; }; before="$(o)"'
+SAME='after="$(o)"; [[ "$before" == "$after" ]] && print same ||
+    print -r -- "before: $before" "after: $after"'
+
+zrun "$OPTS; $STD; source \"\$PLUGIN\"; $SAME"
+assert "sourcing the plugin leaves the shell's options unchanged" \
+    test "$OUT" = "same"
+
+zrun "$OPTS; $STD; CZE_ENABLED=(missing broken badmanifest beta)
+source \"\$PLUGIN\" 2>/dev/null; $SAME"
+assert "loading enabled extensions, failures too, leaves options unchanged" \
+    test "$OUT" = "same"
+
+zrun "$OPTS; $STD; source \"\$PLUGIN\"
+{ cze load beta; cze unload beta; cze unload alpha; cze list; cze status alpha
+cze doctor; cze help; cze nope; } >/dev/null 2>&1; $SAME"
+assert "cze load, unload, list, status, doctor and help leave options unchanged" \
+    test "$OUT" = "same"
+
+zrun "$OPTS; $STD; source \"\$PLUGIN\"; print -r -- HEAD^ x~y; $SAME"
+assert "HEAD^ and x~y stay plain words after sourcing the plugin" \
+    test "$OUT" = $'HEAD^ x~y\nsame'
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
