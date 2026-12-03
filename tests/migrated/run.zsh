@@ -184,6 +184,14 @@ COMMAND_ONLY=(
     'zsh-context-aware|cca|context-aware.zsh|cca'
     'zsh-doc-lookup|cdoc|doc-lookup.zsh|cdoc -l zsh'
     'zsh-edit-last|cel|edit-last.zsh|cel'
+    'zsh-env-audit-schedule|ceas|env-audit-schedule.zsh|ceas path'
+    'zsh-env-switch|cenv|env-switch.zsh|cenv path'
+    'zsh-file-preview|zfp|file-preview.zsh|: > notes.txt; ZFP_EDITOR=echo zfp edit notes.txt'
+    'zsh-history-scrub|chs|history-scrub.zsh|chs path'
+    'zsh-intent-bridge|cib|intent-bridge.zsh|cib list Rust files'
+    'zsh-log-summarizer|cls|log-summarizer.zsh|print -l ok "error: boom" ok > app.log; cls app.log'
+    'zsh-man-pages|cman|man-pages.zsh|cman cze-no-such-command'
+    'zsh-memory-lane|cml|memory-lane.zsh|cml save demo echo hi; cml show demo; cml recipes'
 )
 
 # zplain SCRIPT: hermetic zsh with default options (no NO_UNSET), run in
@@ -233,6 +241,14 @@ zplain "CZE_ENABLED=(${ALL_IDS[*]}); source \"\$PLUGIN\"
 cze status | grep -c ': active\$'"
 assert "all command-only migrations load together" \
     test "$OUT" = "${#ALL_IDS[@]}"
+
+zplain "o() { setopt | sort | tr '\n' ' '; }; before=\"\$(o)\"
+CZE_ENABLED=(zsh-note-pad zsh-notify-on-long ${ALL_IDS[*]})
+source \"\$PLUGIN\"; cze unload zsh-note-pad >/dev/null; after=\"\$(o)\"
+[[ \"\$before\" == \"\$after\" ]] && print same ||
+    print -r -- \"before: \$before\" \"after: \$after\""
+assert "loading and unloading every migration leaves options unchanged" \
+    test "$OUT" = "same"
 
 # 6. The cssh clash: zsh-shellcheck-on-save's command is `cslint`, so
 # `cssh` belongs to zsh-ssh-context alone (standalone files).
