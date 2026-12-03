@@ -19,7 +19,8 @@ Core principles:
 
 - `extensions/` — individual extension implementations.
 - `tests/` — shared tests and test infrastructure.
-- `tests/api-v1/` — API v1 prototype, core, fixtures, and regression coverage.
+- `lib/cze-core.zsh` — API v1 runtime (extension discovery, lifecycle, registries).
+- `tests/api-v1/` — API v1 test runners, fixtures, and regression coverage.
 - `docs/` — project documentation, where present.
 
 Inspect the current tree before assuming paths or introducing new subsystems.
@@ -40,11 +41,11 @@ Inspect the current tree before assuming paths or introducing new subsystems.
 
 ### API v1 implementation
 
-The API v1 implementation currently lives under `tests/api-v1/`. It is a prototype and regression test implementation; do not assume it has been promoted to a production runtime elsewhere.
+The API v1 runtime lives in `lib/cze-core.zsh`. Discovery scans `CZE_PATH`, a colon-separated list of extension roots; the first root that provides an ID wins, and missing or empty entries are skipped. No extension has been migrated to it yet, and there is no loader or user CLI yet.
 
 Important files:
 
-- `tests/api-v1/core/cze-core.zsh`
+- `lib/cze-core.zsh`
 - `tests/api-v1/run.zsh`
 - `tests/api-v1/regressions.zsh`
 - `tests/api-v1/fixtures/`
@@ -99,6 +100,7 @@ These are historical results. Rerun relevant tests after making changes.
 For API v1 changes, run:
 
 ```zsh
+zsh -n lib/cze-core.zsh
 zsh -n tests/api-v1/run.zsh
 zsh -n tests/api-v1/regressions.zsh
 zsh tests/api-v1/run.zsh

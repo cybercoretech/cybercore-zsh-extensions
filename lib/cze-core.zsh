@@ -1,7 +1,9 @@
-# CyberCore Zsh Extension API — isolated prototype
+# CyberCore Zsh Extension API v1 runtime
 setopt extendedglob
 
-typeset -g CZE_ROOT=""
+# Colon-separated extension roots. Each root holds one directory per
+# extension; the first root that provides an ID wins, as with $PATH.
+typeset -g CZE_PATH="${CZE_PATH-}"
 typeset -g CZE_CURRENT=""
 typeset -g CZE_LOAD_ERROR=""
 typeset -g CZE_ROLLBACK_ERROR=""
@@ -366,23 +368,28 @@ cze_unregister_owned_completions() {
 }
 
 cze_find_extensions() {
-    local dir manifest id
+    local root dir manifest id
 
     # Rebuild discovery state from the current filesystem.
     CZE_DIR=()
 
-    for dir in "$CZE_ROOT"/fixtures/*(N); do
-        [[ -d "$dir" ]] || continue
-        manifest="$dir/extension.conf"
-        [[ -f "$manifest" ]] || continue
+    for root in "${(@s.:.)CZE_PATH}"; do
+        [[ -n "$root" && -d "$root" ]] || continue
 
-        CZE_META=()
-        CZE_DEPS=()
+        for dir in "$root"/*(N); do
+            [[ -d "$dir" ]] || continue
+            manifest="$dir/extension.conf"
+            [[ -f "$manifest" ]] || continue
 
-        if cze_parse_manifest "$manifest"; then
-            id="${CZE_META[manifest:id]}"
-            CZE_DIR[$id]="$dir"
-        fi
+            CZE_META=()
+            CZE_DEPS=()
+
+            if cze_parse_manifest "$manifest"; then
+                id="${CZE_META[manifest:id]}"
+                [[ -n "${CZE_DIR[$id]-}" ]] && continue
+                CZE_DIR[$id]="$dir"
+            fi
+        done
     done
 }
 

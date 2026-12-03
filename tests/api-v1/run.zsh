@@ -3,9 +3,9 @@
 setopt NO_UNSET
 
 ROOT="${0:A:h}"
-source "$ROOT/core/cze-core.zsh"
+source "$ROOT/../../lib/cze-core.zsh"
 
-CZE_ROOT="$ROOT"
+CZE_PATH="$ROOT/fixtures"
 CZE_META=()
 CZE_DEPS=()
 CZE_CMD=()

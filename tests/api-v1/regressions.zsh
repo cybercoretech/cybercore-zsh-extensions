@@ -3,13 +3,13 @@
 setopt NO_UNSET
 
 ROOT="${0:A:h}"
-CORE="$ROOT/core/cze-core.zsh"
+CORE="$ROOT/../../lib/cze-core.zsh"
 TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 source "$CORE"
 
-CZE_ROOT="$TMP"
+CZE_PATH="$TMP/fixtures"
 CZE_META=()
 CZE_DEPS=()
 CZE_DIR=()
@@ -1327,6 +1327,49 @@ cze_deactivate test.crossbase >/dev/null 2>&1 || \
 
 assert "final shared dependency cleanup succeeds" \
     test "$CROSS_BASE_DEACTIVATE_STATUS" -eq 0
+
+# 11. Discovery across CZE_PATH roots.
+path_fixture() {
+    local root="$1" dir="$2" id="$3"
+
+    mkdir -p "$TMP/$root/$dir"
+    cat > "$TMP/$root/$dir/extension.conf" <<EOF
+id=$id
+name=Path Fixture
+version=1.0.0
+api_version=1
+entrypoint=extension.zsh
+EOF
+    : > "$TMP/$root/$dir/extension.zsh"
+}
+
+path_fixture path-a dupe test.pathdupe
+path_fixture path-b dupe test.pathdupe
+path_fixture path-b extra test.pathextra
+
+CZE_PATH="$TMP/path-missing:$TMP/path-a::$TMP/path-b"
+cze_find_extensions
+
+assert "CZE_PATH discovers extensions in later roots" \
+    test "${CZE_DIR[test.pathextra]-}" = "$TMP/path-b/extra"
+
+assert "CZE_PATH gives the first root precedence for duplicate IDs" \
+    test "${CZE_DIR[test.pathdupe]-}" = "$TMP/path-a/dupe"
+
+assert "CZE_PATH excludes roots that are not listed" \
+    test -z "${CZE_DIR[test.guardbase]-}"
+
+CZE_PATH=""
+cze_find_extensions
+
+assert "empty CZE_PATH discovers nothing" \
+    test "${#CZE_DIR[@]}" -eq 0
+
+CZE_PATH="$TMP/fixtures"
+cze_find_extensions
+
+assert "restoring CZE_PATH restores discovery" \
+    test -n "${CZE_DIR[test.guardbase]-}"
 
 print "\n================================="
 print "Passed: $PASS"
