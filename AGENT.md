@@ -77,6 +77,7 @@ Lifecycle coverage includes:
 - Rescanning while extensions are active.
 - Repeated load/deactivate cycles.
 - Restoration of `CZE_CURRENT`.
+- Removal of an extension's lifecycle functions (`initialize`, `activate`, `deactivate`, `cleanup`) once it is inactive or failed; they are kept when its deactivate hook fails and it stays active.
 
 The shared-dependency rollback regression verifies that a failing dependent loses only its own registrations. The shared dependency and healthy dependents remain operational.
 
@@ -105,6 +106,7 @@ Historical checks:
 - After Phase 3 (loader + `cze`): run.zsh 18/0, regressions.zsh 206/0, loader 58/0. CI workflow `API v1` runs all three on zsh 5.8 and 5.9.
 - After Phase 4 (pilot migration): migrated 32/0, loader 58/0, run.zsh 18/0, regressions.zsh 206/0; CI runs all four.
 - After command-only batch 1: migrated 75/0, loader 58/0, run.zsh 18/0, regressions.zsh 206/0.
+- After lifecycle-function cleanup: regressions.zsh 219/0, migrated 86/0 (unload may leave only `add-zsh-hook`).
 - Previous syntax sweep: 44 scripts passed.
 - `git diff --check`: passed.
 
