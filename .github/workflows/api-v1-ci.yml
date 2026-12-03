@@ -27,10 +27,12 @@ jobs:
       - name: Syntax
         run: |
           zsh --version
-          for f in lib/*.zsh tests/api-v1/*.zsh; do
+          for f in cybercore-zsh.plugin.zsh lib/*.zsh tests/api-v1/*.zsh tests/loader/*.zsh; do
             zsh -n "$f" || { echo "syntax error: $f"; exit 1; }
           done
       - name: API v1 suite
         run: zsh tests/api-v1/run.zsh
       - name: API v1 regressions
         run: zsh tests/api-v1/regressions.zsh
+      - name: Loader and cze CLI
+        run: zsh tests/loader/run.zsh
