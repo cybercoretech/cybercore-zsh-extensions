@@ -1,5 +1,5 @@
 # CyberCore Zsh Extension API v1 runtime
-setopt extendedglob
+# Options are set per function (localoptions), never for the user's shell.
 
 # Colon-separated extension roots. Each root holds one directory per
 # extension; the first root that provides an ID wins, as with $PATH.
@@ -29,6 +29,7 @@ cze_namespace() {
 }
 
 cze_parse_manifest() {
+    setopt localoptions extendedglob
     local file="$1"
     local line key value id required meta_key
     local -i line_no=0
@@ -137,6 +138,7 @@ cze_parse_manifest() {
 }
 
 cze_register_command() {
+    setopt localoptions extendedglob
     local name="$1"
     local function_name="$2"
     local description="${3-}"
