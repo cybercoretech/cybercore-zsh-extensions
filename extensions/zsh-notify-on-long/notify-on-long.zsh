@@ -16,6 +16,7 @@
 #   CNL_DISABLE  Set to 1 to disable without removing the file
 #   CNL_METHOD   auto|notify-send|osc|bell (default: auto)
 
+zmodload zsh/datetime  # EPOCHSECONDS
 typeset -g CNL_SECS="${CNL_SECS:-10}"
 typeset -g CNL_CMD="" CNL_START=0
 

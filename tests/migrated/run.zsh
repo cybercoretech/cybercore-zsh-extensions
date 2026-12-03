@@ -147,6 +147,25 @@ assert "the refusal explains the standalone conflict" \
 assert "the standalone hooks are left in place" \
     contains "$OUT" "post=_cnl_precmd"
 
+# notify-on-long must load zsh/datetime itself: these shells do not.
+# znodt SCRIPT: like zrun, without zmodload zsh/datetime or NO_UNSET.
+znodt() {
+    OUT="$(cd "$TMP/home" && env -i HOME="$TMP/home" PATH="$PATH" TERM=dumb \
+        PLUGIN="$PLUGIN" EXT="$EXT" \
+        zsh -f -c "CZE_PATH=\"\$EXT\"; CNL_METHOD=bell; $1" 2>&1)"
+    RC=$?
+}
+
+znodt "source \"\$EXT/zsh-notify-on-long/notify-on-long.zsh\"
+_cnl_preexec 'sleep 30'; (( CNL_START -= 20 )); _cnl_precmd"
+assert "standalone: a long command notifies without zsh/datetime preloaded" \
+    contains "$OUT" "'sleep 30' took 20s"
+
+znodt "CZE_ENABLED=(zsh-notify-on-long); source \"\$PLUGIN\"
+${NS}__preexec 'sleep 30'; (( CNL_START -= 20 )); ${NS}__precmd"
+assert "loader: a long command notifies without zsh/datetime preloaded" \
+    contains "$OUT" "'sleep 30' took 20s"
+
 # 4. Both together.
 zrun "CZE_ENABLED=(zsh-note-pad zsh-notify-on-long); source \"\$PLUGIN\"
 cze status"
