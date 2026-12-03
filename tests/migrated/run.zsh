@@ -168,9 +168,73 @@ assert "loader: a long command notifies without zsh/datetime preloaded" \
 
 # 4. Both together.
 zrun "CZE_ENABLED=(zsh-note-pad zsh-notify-on-long); source \"\$PLUGIN\"
-cze status"
+cze status | grep ': active\$'"
 assert "both pilots load together" \
     test "$OUT" = $'zsh-note-pad: active\nzsh-notify-on-long: active'
+
+# 5. Command-only migrations, table driven.
+# Row: id|command|standalone file|harmless offline invocation.
+typeset -a COMMAND_ONLY
+COMMAND_ONLY=(
+    'zsh-alias-doctor|cad|alias-doctor.zsh|cad aliases'
+    'zsh-command-summarizer|csum|command-summarizer.zsh|csum list'
+    'zsh-commit-helper|cch|commit-helper.zsh|cch files'
+    'zsh-commit-message-ai|ccmsg|commit-message-ai.zsh|ccmsg --heuristic'
+    'zsh-conflict-resolver|ccr|conflict-resolver.zsh|ccr'
+    'zsh-context-aware|cca|context-aware.zsh|cca'
+    'zsh-doc-lookup|cdoc|doc-lookup.zsh|cdoc -l zsh'
+    'zsh-edit-last|cel|edit-last.zsh|cel'
+)
+
+# zplain SCRIPT: hermetic zsh with default options (no NO_UNSET), run in
+# a scratch directory outside any git repository, fresh HOME each time.
+zplain() {
+    rm -rf "$TMP/plainhome" "$TMP/work"
+    mkdir -p "$TMP/plainhome" "$TMP/work"
+    OUT="$(cd "$TMP/work" && env -i HOME="$TMP/plainhome" PATH="$PATH" \
+        TERM=dumb PLUGIN="$PLUGIN" EXT="$EXT" \
+        zsh -f -c "CZE_PATH=\"\$EXT\"; $1" 2>&1)"
+    RC=$?
+}
+
+typeset -a ALL_IDS
+for row in "${COMMAND_ONLY[@]}"; do
+    IFS='|' read -r id cmd file invoke <<< "$row"
+    ALL_IDS+=("$id")
+
+    zplain "CZE_ENABLED=($id); source \"\$PLUGIN\"
+print owner=\${CZE_CMD_OWNER[$cmd]-}"
+    assert "$id loads without errors" lacks "$OUT" "cze:"
+    assert "$id: $cmd is owned by $id" contains "$OUT" "owner=$id"
+
+    zplain "source \"\$EXT/$id/$file\"; $invoke"
+    STANDALONE="$OUT"
+    zplain "CZE_ENABLED=($id); source \"\$PLUGIN\"; $invoke"
+    assert "$id: '$invoke' prints the same as standalone" \
+        test "$OUT" = "$STANDALONE"
+
+    # Compare plain name arrays: ${(k)functions:|x} would compare bodies.
+    # Allowed: add-zsh-hook (zsh's own, autoloaded by the core) and, until
+    # the core removes them, the entrypoint's activate/cleanup functions.
+    ns="cze_${id//[^a-zA-Z0-9]/_}__"
+    zplain "source \"\$PLUGIN\"; before=(\${(k)functions})
+cze load $id >/dev/null; cze unload $id >/dev/null
+after=(\${(k)functions}); left=(\${after:|before})
+allowed=(add-zsh-hook ${ns}__activate ${ns}__cleanup); left=(\${left:|allowed})
+print -r -- \"left=[\${(j: :)left}]\""
+    assert "$id: unloading leaves no functions behind" \
+        test "$OUT" = "left=[]"
+
+    zplain "source \"\$EXT/$id/$file\"; source \"\$PLUGIN\"
+cze load $id; print rc=\$?"
+    assert "$id: loading after a standalone source is refused" \
+        contains "$OUT" "$cmd is already defined"
+done
+
+zplain "CZE_ENABLED=(${ALL_IDS[*]}); source \"\$PLUGIN\"
+cze status | grep -c ': active\$'"
+assert "all command-only migrations load together" \
+    test "$OUT" = "${#ALL_IDS[@]}"
 
 print "\n================================="
 print "Passed: $PASS"

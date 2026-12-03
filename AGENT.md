@@ -47,7 +47,7 @@ Inspect the current tree before assuming paths or introducing new subsystems.
 
 The API v1 runtime lives in `lib/cze-core.zsh`. Discovery scans `CZE_PATH`, a colon-separated list of extension roots; the first root that provides an ID wins, and missing or empty entries are skipped. Registered commands are installed as shim functions; a name that is already a function, alias, builtin or reserved word is refused, while programs on `$PATH` may be wrapped.
 
-`cybercore-zsh.plugin.zsh` sets `CZE_PATH` to `<repo>/extensions` when it is unset, discovers extensions and loads only the IDs listed in `CZE_ENABLED` (array or space-separated string). A missing or failing ID prints `cze: <id>: <reason>` to stderr and the rest still load; sourcing it again is a no-op. `lib/cze-cli.zsh` provides `cze`; it keeps the last error per ID in `CZE_LAST_ERROR`, and `cze doctor` is read-only. Migrated so far (Phase 4 pilot): `zsh-note-pad` and `zsh-notify-on-long`. Each keeps its standalone file unchanged and adds `extension.conf` plus a thin `extension.zsh` entrypoint that sources the standalone file, moves its command under the extension namespace, and registers commands and hooks through the API. The entrypoint refuses to load if the standalone file was already sourced directly. No extension depends on another yet.
+`cybercore-zsh.plugin.zsh` sets `CZE_PATH` to `<repo>/extensions` when it is unset, discovers extensions and loads only the IDs listed in `CZE_ENABLED` (array or space-separated string). A missing or failing ID prints `cze: <id>: <reason>` to stderr and the rest still load; sourcing it again is a no-op. `lib/cze-cli.zsh` provides `cze`; it keeps the last error per ID in `CZE_LAST_ERROR`, and `cze doctor` is read-only. Migrated so far: `zsh-note-pad` and `zsh-notify-on-long` (Phase 4 pilot), then command-only batch 1: `zsh-alias-doctor`, `zsh-command-summarizer`, `zsh-commit-helper`, `zsh-commit-message-ai`, `zsh-conflict-resolver`, `zsh-context-aware`, `zsh-doc-lookup`, `zsh-edit-last`. Command-only migrations are tested table-driven in `tests/migrated/run.zsh` (`COMMAND_ONLY`): add a row per extension. Each keeps its standalone file unchanged and adds `extension.conf` plus a thin `extension.zsh` entrypoint that sources the standalone file, moves its command under the extension namespace, and registers commands and hooks through the API. The entrypoint refuses to load if the standalone file was already sourced directly. No extension depends on another yet.
 
 Important files:
 
@@ -104,6 +104,7 @@ Historical checks:
 - Expanded API v1 regression suite: 164 passed, 0 failed.
 - After Phase 3 (loader + `cze`): run.zsh 18/0, regressions.zsh 206/0, loader 58/0. CI workflow `API v1` runs all three on zsh 5.8 and 5.9.
 - After Phase 4 (pilot migration): migrated 32/0, loader 58/0, run.zsh 18/0, regressions.zsh 206/0; CI runs all four.
+- After command-only batch 1: migrated 75/0, loader 58/0, run.zsh 18/0, regressions.zsh 206/0.
 - Previous syntax sweep: 44 scripts passed.
 - `git diff --check`: passed.
 

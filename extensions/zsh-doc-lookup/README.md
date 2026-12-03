@@ -9,6 +9,16 @@ Copy `doc-lookup.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/doc-lookup.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-doc-lookup)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cdoc` then belongs to the loader: `cze unload zsh-doc-lookup` removes it and `cze load zsh-doc-lookup` brings it back. Use one way or the other: if `doc-lookup.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh
