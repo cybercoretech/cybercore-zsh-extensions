@@ -1,0 +1,161 @@
+#!/usr/bin/env zsh
+# Extensions migrated to API v1, tested through the real loader.
+# Every scenario runs in a fresh, hermetic zsh with a scratch HOME.
+
+setopt NO_UNSET
+
+ROOT="${0:A:h}"
+REPO="${ROOT:h:h}"
+PLUGIN="$REPO/cybercore-zsh.plugin.zsh"
+EXT="$REPO/extensions"
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/home"
+
+typeset -gi PASS=0 FAIL=0
+
+assert() {
+    local description="$1"
+    shift
+
+    if "$@"; then
+        (( PASS++ ))
+        print "PASS: $description"
+    else
+        (( FAIL++ ))
+        print "FAIL: $description"
+    fi
+}
+
+contains() { [[ "$1" == *"$2"* ]]; }
+lacks() { [[ "$1" != *"$2"* ]]; }
+
+# zrun SCRIPT: hermetic `zsh -f`; output in OUT, status in RC.
+# zsh/datetime is loaded as most interactive setups do: notify-on-long
+# relies on EPOCHSECONDS without loading it itself.
+typeset -g OUT=""
+typeset -gi RC=0
+zrun() {
+    OUT="$(cd "$TMP/home" && env -i HOME="$TMP/home" PATH="$PATH" TERM=dumb \
+        PLUGIN="$PLUGIN" EXT="$EXT" CNOTE_DIR="$TMP/notes" \
+        zsh -f -c "setopt NO_UNSET; zmodload zsh/datetime
+CZE_PATH=\"\$EXT\"; $1" 2>&1)"
+    RC=$?
+}
+
+# 1. Discovery.
+zrun "source \"\$PLUGIN\"; cze list"
+assert "zsh-note-pad is discovered" \
+    contains "$OUT" "zsh-note-pad"
+assert "zsh-notify-on-long is discovered" \
+    contains "$OUT" "zsh-notify-on-long"
+
+zrun "source \"\$PLUGIN\"; cze doctor"
+assert "cze doctor finds no problems in the real extensions" \
+    test "$RC" -eq 0
+
+# 2. zsh-note-pad through the loader.
+zrun "CZE_ENABLED=(zsh-note-pad); source \"\$PLUGIN\"
+cnote add remember the milk; cnote list
+print owner=\${CZE_CMD_OWNER[cnote]-}"
+assert "note-pad loads without errors" lacks "$OUT" "cze:"
+assert "cnote add works through the loader" contains "$OUT" "noted."
+assert "cnote list shows the note" contains "$OUT" "remember the milk"
+assert "cnote is owned by zsh-note-pad" \
+    contains "$OUT" "owner=zsh-note-pad"
+
+zrun "CZE_ENABLED=(zsh-note-pad); source \"\$PLUGIN\"
+cze unload zsh-note-pad
+whence -w cnote || print no-cnote
+whence -w _cnote_file || print no-helper
+cze load zsh-note-pad; cnote add again; cnote list"
+assert "unloading note-pad removes cnote" contains "$OUT" "no-cnote"
+assert "unloading note-pad removes its helper" contains "$OUT" "no-helper"
+assert "note-pad loads again after unloading" \
+    contains "$OUT" "loaded zsh-note-pad"
+assert "cnote works after reloading" contains "$OUT" "again"
+
+# Standalone use is unchanged.
+zrun "source \"\$EXT/zsh-note-pad/note-pad.zsh\"; cnote add solo; cnote list"
+assert "note-pad.zsh still works when sourced on its own" \
+    contains "$OUT" "solo"
+
+zrun "source \"\$EXT/zsh-note-pad/note-pad.zsh\"; source \"\$PLUGIN\"
+cze load zsh-note-pad; print rc=\$?; cnote add kept; cnote list"
+assert "loading after a standalone source is refused" contains "$OUT" "rc=1"
+assert "the refusal explains the standalone conflict" \
+    contains "$OUT" "cnote is already defined"
+assert "the standalone cnote keeps working" contains "$OUT" "kept"
+
+# 3. zsh-notify-on-long through the loader.
+NS=cze_zsh_notify_on_long__
+
+zrun "CZE_ENABLED=(zsh-notify-on-long); source \"\$PLUGIN\"
+print pre=\${(j:,:)preexec_functions-} post=\${(j:,:)precmd_functions-}
+cnl status"
+assert "notify-on-long loads without errors" lacks "$OUT" "cze:"
+assert "its preexec hook is registered through the API" \
+    contains "$OUT" "pre=${NS}__preexec"
+assert "its precmd hook is registered through the API" \
+    contains "$OUT" "post=${NS}__precmd"
+assert "the standalone hooks are not added" lacks "$OUT" "_cnl_p"
+assert "cnl works through the loader" \
+    contains "$OUT" "cnl: enabled, threshold 10s"
+
+zrun "CZE_ENABLED=(zsh-notify-on-long); CNL_METHOD=bell
+source \"\$PLUGIN\"
+${NS}__preexec 'sleep 30'
+CNL_START=\$(( EPOCHSECONDS - 20 ))
+${NS}__precmd"
+assert "a long command triggers a notification" \
+    contains "$OUT" "'sleep 30' took 20s"
+
+zrun "CZE_ENABLED=(zsh-notify-on-long); CNL_METHOD=bell
+source \"\$PLUGIN\"
+${NS}__preexec 'true'
+${NS}__precmd; print quiet"
+assert "a short command does not notify" test "$OUT" = quiet
+
+zrun "CZE_ENABLED=(zsh-notify-on-long); CNL_DISABLE=1; source \"\$PLUGIN\"
+print hooks=\${(j:,:)precmd_functions-}\${(j:,:)preexec_functions-}
+cnl status"
+assert "CNL_DISABLE=1 registers no hooks" contains "$OUT" $'hooks=\n'
+assert "CNL_DISABLE=1 still provides cnl" \
+    contains "$OUT" "cnl: disabled"
+
+zrun "CZE_ENABLED=(zsh-notify-on-long); source \"\$PLUGIN\"
+cze unload zsh-notify-on-long
+print pre=\${(j:,:)preexec_functions-} post=\${(j:,:)precmd_functions-}
+whence -w cnl || print no-cnl
+whence -w _cnl_notify || print no-helper"
+assert "unloading removes both hooks" contains "$OUT" $'pre= post=\n'
+assert "unloading removes cnl" contains "$OUT" "no-cnl"
+assert "unloading removes its helpers" contains "$OUT" "no-helper"
+
+# Standalone use is unchanged.
+zrun "source \"\$EXT/zsh-notify-on-long/notify-on-long.zsh\"
+print pre=\${(j:,:)preexec_functions} post=\${(j:,:)precmd_functions}"
+assert "notify-on-long.zsh still adds its own hooks when sourced alone" \
+    test "$OUT" = "pre=_cnl_preexec post=_cnl_precmd"
+
+zrun "source \"\$EXT/zsh-notify-on-long/notify-on-long.zsh\"
+source \"\$PLUGIN\"; cze load zsh-notify-on-long; print rc=\$?
+print post=\${(j:,:)precmd_functions}"
+assert "loading after a standalone source is refused" contains "$OUT" "rc=1"
+assert "the refusal explains the standalone conflict" \
+    contains "$OUT" "cnl is already defined"
+assert "the standalone hooks are left in place" \
+    contains "$OUT" "post=_cnl_precmd"
+
+# 4. Both together.
+zrun "CZE_ENABLED=(zsh-note-pad zsh-notify-on-long); source \"\$PLUGIN\"
+cze status"
+assert "both pilots load together" \
+    test "$OUT" = $'zsh-note-pad: active\nzsh-notify-on-long: active'
+
+print "\n================================="
+print "Passed: $PASS"
+print "Failed: $FAIL"
+print "================================="
+
+(( FAIL == 0 )) || exit 1

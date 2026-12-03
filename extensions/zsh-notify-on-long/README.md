@@ -9,6 +9,16 @@ Copy `notify-on-long.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/notify-on-long.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-notify-on-long)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cnl` then belongs to the loader: `cze unload zsh-notify-on-long` removes it and `cze load zsh-notify-on-long` brings it back. Its `preexec`/`precmd` hooks are registered through the API too, and `CNL_DISABLE=1` still turns them off. Use one way or the other: if `notify-on-long.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh

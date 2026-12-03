@@ -27,7 +27,7 @@ jobs:
       - name: Syntax
         run: |
           zsh --version
-          for f in cybercore-zsh.plugin.zsh lib/*.zsh tests/api-v1/*.zsh tests/loader/*.zsh; do
+          for f in cybercore-zsh.plugin.zsh lib/*.zsh tests/api-v1/*.zsh tests/loader/*.zsh tests/migrated/*.zsh extensions/*/extension.zsh; do
             zsh -n "$f" || { echo "syntax error: $f"; exit 1; }
           done
       - name: API v1 suite
@@ -36,3 +36,5 @@ jobs:
         run: zsh tests/api-v1/regressions.zsh
       - name: Loader and cze CLI
         run: zsh tests/loader/run.zsh
+      - name: Migrated extensions
+        run: zsh tests/migrated/run.zsh

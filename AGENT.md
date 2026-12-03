@@ -24,6 +24,7 @@ Core principles:
 - `lib/cze-cli.zsh` — the `cze` command (`list`, `status`, `load`, `unload`, `doctor`, `help`).
 - `tests/api-v1/` — API v1 test runners, fixtures, and regression coverage.
 - `tests/loader/` — loader and `cze` CLI tests, run in hermetic `zsh` instances.
+- `tests/migrated/` — tests for extensions migrated to API v1, through the real loader.
 - `docs/` — project documentation, where present.
 
 Inspect the current tree before assuming paths or introducing new subsystems.
@@ -46,7 +47,7 @@ Inspect the current tree before assuming paths or introducing new subsystems.
 
 The API v1 runtime lives in `lib/cze-core.zsh`. Discovery scans `CZE_PATH`, a colon-separated list of extension roots; the first root that provides an ID wins, and missing or empty entries are skipped. Registered commands are installed as shim functions; a name that is already a function, alias, builtin or reserved word is refused, while programs on `$PATH` may be wrapped.
 
-`cybercore-zsh.plugin.zsh` sets `CZE_PATH` to `<repo>/extensions` when it is unset, discovers extensions and loads only the IDs listed in `CZE_ENABLED` (array or space-separated string). A missing or failing ID prints `cze: <id>: <reason>` to stderr and the rest still load; sourcing it again is a no-op. `lib/cze-cli.zsh` provides `cze`; it keeps the last error per ID in `CZE_LAST_ERROR`, and `cze doctor` is read-only. No extension has been migrated to the API yet.
+`cybercore-zsh.plugin.zsh` sets `CZE_PATH` to `<repo>/extensions` when it is unset, discovers extensions and loads only the IDs listed in `CZE_ENABLED` (array or space-separated string). A missing or failing ID prints `cze: <id>: <reason>` to stderr and the rest still load; sourcing it again is a no-op. `lib/cze-cli.zsh` provides `cze`; it keeps the last error per ID in `CZE_LAST_ERROR`, and `cze doctor` is read-only. Migrated so far (Phase 4 pilot): `zsh-note-pad` and `zsh-notify-on-long`. Each keeps its standalone file unchanged and adds `extension.conf` plus a thin `extension.zsh` entrypoint that sources the standalone file, moves its command under the extension namespace, and registers commands and hooks through the API. The entrypoint refuses to load if the standalone file was already sourced directly. No extension depends on another yet.
 
 Important files:
 
@@ -57,6 +58,7 @@ Important files:
 - `tests/api-v1/regressions.zsh`
 - `tests/api-v1/fixtures/`
 - `tests/loader/run.zsh`
+- `tests/migrated/run.zsh`
 
 Lifecycle coverage includes:
 
@@ -101,6 +103,7 @@ Historical checks:
 - Earlier API v1 regression suite: 151 passed, 0 failed.
 - Expanded API v1 regression suite: 164 passed, 0 failed.
 - After Phase 3 (loader + `cze`): run.zsh 18/0, regressions.zsh 206/0, loader 58/0. CI workflow `API v1` runs all three on zsh 5.8 and 5.9.
+- After Phase 4 (pilot migration): migrated 32/0, loader 58/0, run.zsh 18/0, regressions.zsh 206/0; CI runs all four.
 - Previous syntax sweep: 44 scripts passed.
 - `git diff --check`: passed.
 
@@ -111,10 +114,11 @@ These are historical results. Rerun relevant tests after making changes.
 For API v1 changes, run:
 
 ```zsh
-zsh -n cybercore-zsh.plugin.zsh lib/*.zsh tests/api-v1/*.zsh tests/loader/*.zsh
+zsh -n cybercore-zsh.plugin.zsh lib/*.zsh tests/api-v1/*.zsh tests/loader/*.zsh tests/migrated/*.zsh extensions/*/extension.zsh
 zsh tests/api-v1/run.zsh
 zsh tests/api-v1/regressions.zsh
 zsh tests/loader/run.zsh
+zsh tests/migrated/run.zsh
 git diff --check
 ```
 
