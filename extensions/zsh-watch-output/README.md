@@ -9,6 +9,16 @@ Copy `watch-output.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/watch-output.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-watch-output)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cwatch` then belongs to the loader: `cze unload zsh-watch-output` removes it and `cze load zsh-watch-output` brings it back. Use one way or the other: if `watch-output.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh
