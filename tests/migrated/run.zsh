@@ -353,7 +353,7 @@ assert "cml leaves extendedglob off in the user's shell" \
 typeset -a HOOKED
 HOOKED=(
     "zsh-command-auditor|command-auditor.zsh|ccaudit|ccaudit||hooks 'echo hi'; ccaudit show | sed -E 's/^[^ ]+ //'"
-    "zsh-confirm-danger|confirm-danger.zsh|_ccd_hook|||EDITOR=vi; CCD_MODE=warn hooks 'mkfs.ext4 /dev/zz9'; print -r -- n | hooks 'mkfs.ext4 /dev/zz9'; hooks 'ls'"
+    "zsh-confirm-danger|confirm-danger.zsh|_ccd_hook|||EDITOR=vi; CCD_MODE=warn _ccd_hook 'mkfs.ext4 /dev/zz9'; print rc=\$?; print -r -- n | _ccd_hook 'mkfs.ext4 /dev/zz9'; print rc=\$?; _ccd_hook 'ls'; print rc=\$?"
     "zsh-git-sentinel|git-sentinel.zsh|gits|gits||git init -q; : > new.txt; hooks 'ls'; gits"
     "zsh-workflow-guardian|workflow-guardian.zsh|cwg|cwg||hooks 'mkfs.ext4 /dev/zz9'; cwg last"
     "zsh-job-remind|job-remind.zsh|cjr|cjr|CJR_DISABLE|hooks 'true'; hooks 'true'; cjr status"
@@ -417,9 +417,10 @@ done
 
 # zsh-confirm-danger's off switch, which it has without a command.
 zplain "CCD_DISABLE=1; CZE_ENABLED=(zsh-confirm-danger); source \"\$PLUGIN\"
-$COUNTS; print state=\${CZE_STATE[zsh-confirm-danger]-}"
-assert "zsh-confirm-danger: CCD_DISABLE=1 loads it without hooks" \
-    test "$OUT" = $'pre=0 post=0\nstate=active'
+$COUNTS; print state=\${CZE_STATE[zsh-confirm-danger]-}
+zmodload zsh/zle; print w=\${widgets[accept-line]}"
+assert "zsh-confirm-danger: CCD_DISABLE=1 loads it without hooks or widget" \
+    test "$OUT" = $'pre=0 post=0\nstate=active\nw=builtin'
 
 # The old CSSH_DISABLE name still turns shellcheck-on-save's hooks off.
 zplain "CSSH_DISABLE=1; CZE_ENABLED=(zsh-shellcheck-on-save); source \"\$PLUGIN\"
@@ -446,16 +447,16 @@ CCDL="CZE_ENABLED=(zsh-confirm-danger); source \"\$PLUGIN\""
 for how in standalone loader; do
     [[ "$how" == standalone ]] && src="$CCD" || src="$CCDL"
 
-    zplain "$HOOKFN; unset EDITOR; $src; CCD_MODE=warn hooks 'mkfs.ext4 /dev/zz9'"
+    zplain "$HOOKFN; unset EDITOR; $src; CCD_MODE=warn _ccd_hook 'mkfs.ext4 /dev/zz9'"
     assert "confirm-danger ($how): with EDITOR unset it still checks commands" \
         contains "$OUT" "matches dangerous pattern: mkfs/format"
 
-    zplain "$HOOKFN; EDITOR=nvim; $src; CCD_MODE=warn hooks 'nvim notes.txt'
-CCD_MODE=warn hooks 'mkfs.ext4 /dev/zz9'"
+    zplain "$HOOKFN; EDITOR=nvim; $src; CCD_MODE=warn _ccd_hook 'nvim notes.txt'
+CCD_MODE=warn _ccd_hook 'mkfs.ext4 /dev/zz9'"
     assert "confirm-danger ($how): a command running \$EDITOR is still skipped" \
         test "$(print -r -- "$OUT" | grep -c 'dangerous pattern')" = 1
 
-    zplain "$HOOKFN; unset EDITOR; $src; CCD_MODE=warn hooks 'ls -la'"
+    zplain "$HOOKFN; unset EDITOR; $src; CCD_MODE=warn _ccd_hook 'ls -la'"
     assert "confirm-danger ($how): a harmless command is not flagged" \
         lacks "$OUT" "dangerous pattern"
 done
@@ -475,6 +476,143 @@ for how in standalone loader; do
     assert "job-remind ($how): one background job warns once" \
         contains "$OUT" "[job-remind]"
 done
+
+# 10. confirm-danger gates Enter with an accept-line widget, not preexec
+# (a preexec hook cannot stop a command).
+zplain "zmodload zsh/zle; $CCD; print w=\${widgets[accept-line]}; $COUNTS"
+assert "confirm-danger (standalone): Enter runs its accept-line widget" \
+    test "$OUT" = $'w=user:_ccd_accept_line\npre=0 post=0'
+
+zplain "zmodload zsh/zle; CCD_DISABLE=1; $CCD; print w=\${widgets[accept-line]}"
+assert "confirm-danger (standalone): CCD_DISABLE=1 leaves accept-line alone" \
+    test "$OUT" = "w=builtin"
+
+zplain "zmodload zsh/zle; mine() { zle .accept-line; }; zle -N accept-line mine
+$CCD; print w=\${widgets[accept-line]}
+_ccd_uninstall_widget; print w=\${widgets[accept-line]}"
+assert "confirm-danger (standalone): wraps an existing accept-line and gives it back" \
+    test "$OUT" = $'w=user:_ccd_accept_line\nw=user:mine'
+
+zplain "$CCDL; print w=\${widgets[accept-line]} owner=\${CZE_WIDGET_OWNER[accept-line]-}"
+assert "confirm-danger (loader): the widget is registered through the API" \
+    contains "$OUT" "w=user:_cze_widget_"
+assert "confirm-danger (loader): zsh-confirm-danger owns accept-line" \
+    contains "$OUT" "owner=zsh-confirm-danger"
+
+zplain "$CCDL; cze unload zsh-confirm-danger >/dev/null
+print w=\${widgets[accept-line]}"
+assert "confirm-danger (loader): unload gives accept-line back" \
+    test "$OUT" = "w=builtin"
+
+# 11. confirm-danger in a real line editor, standalone and through the
+# loader. `mkfs` in the line matches a pattern; the command itself only
+# prints, so a gate that fails cannot do harm.
+if zmodload zsh/zpty 2>/dev/null; then
+    typeset -g ZOUT=""
+    # zexpect TEXT: read the session until TEXT appears, 10 s at most.
+    zexpect() {
+        local chunk
+        local -i deadline=$(( SECONDS + 10 ))
+        while (( SECONDS < deadline )); do
+            if zpty -r -t ZT chunk 2>/dev/null; then
+                ZOUT+="$chunk"
+                [[ "$ZOUT" == *"$1"* ]] && return 0
+            else
+                sleep 0.05
+            fi
+        done
+        return 1
+    }
+    # zwarm: input sent before the line editor reads can be lost, so
+    # resend a command until its output comes back (10 s at most).
+    zwarm() {
+        local chunk
+        local -i deadline=$(( SECONDS + 10 )) try
+        while (( SECONDS < deadline )) && [[ "$ZOUT" != *ready-1* ]]; do
+            zpty -w ZT 'print ready-$((0+1))'
+            try=$(( SECONDS + 1 ))
+            while (( SECONDS < try )) && [[ "$ZOUT" != *ready-1* ]]; do
+                if zpty -r -t ZT chunk 2>/dev/null; then
+                    ZOUT+="$chunk"
+                else
+                    sleep 0.05
+                fi
+            done
+        done
+    }
+
+    for how in standalone loader; do
+        mkdir -p "$TMP/zpty-$how"
+        if [[ "$how" == standalone ]]; then
+            print -r -- "PS1='> '; source \"$EXT/zsh-confirm-danger/confirm-danger.zsh\"" \
+                > "$TMP/zpty-$how/.zshrc"
+        else
+            print -r -- "PS1='> '; CZE_PATH=\"$EXT\"; CZE_ENABLED=(zsh-confirm-danger)
+source \"$PLUGIN\"" > "$TMP/zpty-$how/.zshrc"
+        fi
+        ZOUT=""
+        # exec: zpty forks this script, and the fork must not run its
+        # EXIT trap (which removes $TMP) when the session ends.
+        zpty ZT "cd \"$TMP/home\" && exec env -i HOME=\"$TMP/zpty-$how\" ZDOTDIR=\"$TMP/zpty-$how\" PATH=\"$PATH\" TERM=xterm zsh -i"
+        zwarm
+
+        ZOUT=""
+        zpty -w ZT 'print safe-$((1+1))'
+        zexpect 'safe-2'
+        assert "confirm-danger ($how, zle): a harmless line runs" \
+            contains "$ZOUT" "safe-2"
+        assert "confirm-danger ($how, zle): a harmless line is not questioned" \
+            lacks "$ZOUT" "Run anyway"
+
+        ZOUT=""
+        zpty -w ZT 'print mkfs-$((40+2))'
+        zexpect 'mkfs/format'
+        zpty -w -n ZT n
+        zexpect 'aborted.'
+        assert "confirm-danger ($how, zle): a dangerous line asks first" \
+            contains "$ZOUT" "Run anyway? [y/N]"
+        assert "confirm-danger ($how, zle): answering n aborts at once" \
+            contains "$ZOUT" "aborted."
+        assert "confirm-danger ($how, zle): answering n does not run it" \
+            lacks "$ZOUT" "mkfs-42"
+
+        # The line is still there: Enter alone asks again, and y runs it.
+        ZOUT=""
+        zpty -w -n ZT $'\n'
+        zexpect 'mkfs/format'
+        assert "confirm-danger ($how, zle): after n, Enter asks again" \
+            test "${ZOUT/*mkfs\/format*/asked}" = asked -a "${ZOUT/*mkfs-42*/ran}" != ran
+        zpty -w -n ZT y
+        zexpect 'mkfs-42'
+        assert "confirm-danger ($how, zle): after n the line stays, and y runs it" \
+            contains "$ZOUT" "mkfs-42"
+
+        ZOUT=""
+        zpty -w ZT 'CCD_MODE=warn; print warn-$((1+0))'
+        zexpect 'warn-1'
+        ZOUT=""
+        zpty -w ZT 'print mkfs-$((50+5))'
+        zexpect 'mkfs-55'
+        assert "confirm-danger ($how, zle): warn mode warns" \
+            contains "$ZOUT" "WARNING"
+        assert "confirm-danger ($how, zle): warn mode runs the line without asking" \
+            test "${ZOUT/*Run anyway*/asked}" != asked -a "${ZOUT/*mkfs-55*/ran}" = ran
+
+        ZOUT=""
+        zpty -w ZT 'CCD_MODE=block; CCD_DISABLE=1; print off-$((1+1))'
+        zexpect 'off-2'
+        ZOUT=""
+        zpty -w ZT 'print mkfs-$((60+6))'
+        zexpect 'mkfs-66'
+        assert "confirm-danger ($how, zle): CCD_DISABLE=1 turns the gate off" \
+            test "${ZOUT/*Run anyway*/asked}" != asked -a "${ZOUT/*mkfs-66*/ran}" = ran
+
+        zpty -w ZT 'exit'
+        zpty -d ZT 2>/dev/null
+    done
+else
+    print "SKIP: zsh/zpty not available; no line-editor tests"
+fi
 
 print "\n================================="
 print "Passed: $PASS"
