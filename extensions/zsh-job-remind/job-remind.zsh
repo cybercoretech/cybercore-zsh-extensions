@@ -19,7 +19,9 @@ _CJR_WARNED=0
 _cjr_check() {
   (( _CJR_WARNED )) && return 0
   local -a running
-  running=( "${(@f)$(jobs -r 2>/dev/null)}" )
+  # $jobstates, not $(jobs -r): a subshell cannot see this shell's jobs.
+  zmodload -F zsh/parameter p:jobstates 2>/dev/null
+  running=( ${(M)jobstates:#running:*} )
   (( ${#running} )) || return 0
   _CJR_WARNED=1
   local n="${#running}"
@@ -30,7 +32,8 @@ cjr() {
   case "$1" in
     status)
       local -a running
-      running=( "${(@f)$(jobs -r 2>/dev/null)}" )
+      zmodload -F zsh/parameter p:jobstates 2>/dev/null
+      running=( ${(M)jobstates:#running:*} )
       print -r -- "${#running} running job(s)."
       ;;
     list) jobs ;;
