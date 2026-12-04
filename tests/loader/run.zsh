@@ -368,7 +368,22 @@ EOF
     }
 
     zpty ZT "env -i HOME=\"$TMP/zpty\" ZDOTDIR=\"$TMP/zpty\" PATH=\"$PATH\" TERM=xterm zsh -i"
-    zpty_expect '> '
+    # Warm up: input sent before the line editor is reading can be lost,
+    # and the prompt has no newline to wait for, so resend a command until
+    # its output comes back (10 s at most).
+    local -i warm_deadline=$(( SECONDS + 10 ))
+    local warm_chunk
+    while (( SECONDS < warm_deadline )) && [[ "$ZOUT" != *ready-1* ]]; do
+        zpty -w ZT 'print ready-$((0+1))'
+        local -i warm_try=$(( SECONDS + 1 ))
+        while (( SECONDS < warm_try )) && [[ "$ZOUT" != *ready-1* ]]; do
+            if zpty -r -t ZT warm_chunk 2>/dev/null; then
+                ZOUT+="$warm_chunk"
+            else
+                sleep 0.05
+            fi
+        done
+    done
 
     ZOUT=""
     zpty -w ZT 'print ran-$((40+2))'
