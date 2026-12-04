@@ -4,13 +4,14 @@
 # patterns. Stronger than zsh-workflow-guardian's warning: these block
 # until you explicitly confirm.
 #
-# preexec hook checks the command against the patterns below. On match:
+# An accept-line widget checks the line when you press Enter, before it
+# runs (a preexec hook cannot stop a command). On a match:
 #   - prints what matched and why
 #   - asks "Run anyway? [y/N]"
-#   - 'n' aborts the command, 'y' lets it through (once)
+#   - 'n' keeps the line in the editor without running it, 'y' runs it
 #
 # Configuration (env vars, set before sourcing):
-#   CCD_DISABLE=1        Disable the hook entirely
+#   CCD_DISABLE=1        Disable the gate entirely
 #   CCD_PATTERNS_FILE    Extra patterns file: one regex per line,
 #                        '#' comments, '!' prefix = allow (override)
 #   CCD_MODE=block|warn  'block' asks interactively; 'warn' only prints
@@ -80,6 +81,8 @@ _ccd_hook() {
   [[ -n "${EDITOR:-}" && "$cmd" == *"$EDITOR"* ]] && return 0
   _ccd_match "$cmd" || return 0
   if [[ "${CCD_MODE:-block}" == "warn" ]]; then
+    # In the line editor, start below the command line.
+    [[ -n "${WIDGET:-}" ]] && print ""
     print -P "%F{red}[ccd]%f WARNING: '$cmd' matches dangerous pattern: ${CCD_MATCH_DESC}"
     return 0
   fi
@@ -89,7 +92,13 @@ _ccd_hook() {
   print -P "  %F{yellow}command:%f ${cmd[1,200]}"
   print -n "Run anyway? [y/N] "
   local reply
-  read -r reply
+  if [[ -n "${WIDGET:-}" ]]; then
+    # Inside the line editor: one key, no Enter needed.
+    read -q reply
+    print ""
+  else
+    read -r reply
+  fi
   case "$reply" in
     y|Y|yes) return 0 ;;
     *)
@@ -99,7 +108,46 @@ _ccd_hook() {
   esac
 }
 
+# Enter: check the line, then pass it on to the accept-line this one
+# wraps. Under the CyberCore loader that is CZE_PREVIOUS_WIDGET.
+_ccd_accept_line() {
+  if [[ -n "$BUFFER" ]] && ! _ccd_disabled; then
+    local CCD_MATCH_DESC="" rc=0
+    # Ask before `zle -I`: it puts the terminal back in line mode, and
+    # read -q would then wait for Enter.
+    _ccd_hook "$BUFFER" || rc=1
+    # Something was printed: have zle redraw the prompt below it.
+    [[ -n "$CCD_MATCH_DESC" ]] && zle -I
+    # Aborted: keep the line in the editor, do not run it.
+    (( rc == 0 )) || return 0
+  fi
+  zle "${CZE_PREVIOUS_WIDGET:-${_CCD_NEXT_WIDGET:-.accept-line}}" -- "$@"
+}
+
+_ccd_install_widget() {
+  zmodload zsh/zle 2>/dev/null || return 0
+  [[ "${widgets[accept-line]-}" == "user:_ccd_accept_line" ]] && return 0
+  _CCD_NEXT_WIDGET=.accept-line
+  if [[ "${widgets[accept-line]-}" == user:* ]]; then
+    zle -A accept-line _ccd_orig_accept_line
+    _CCD_NEXT_WIDGET=_ccd_orig_accept_line
+  fi
+  zle -N accept-line _ccd_accept_line
+}
+
+_ccd_uninstall_widget() {
+  zmodload zsh/zle 2>/dev/null || return 0
+  if [[ "${widgets[accept-line]-}" == "user:_ccd_accept_line" ]]; then
+    if (( ${+widgets[_ccd_orig_accept_line]} )); then
+      zle -A _ccd_orig_accept_line accept-line
+      zle -D _ccd_orig_accept_line
+    else
+      zle -A .accept-line accept-line
+    fi
+  fi
+  unset _CCD_NEXT_WIDGET
+}
+
 if [[ -z "${CCD_DISABLE:-}" ]]; then
-  autoload -Uz add-zsh-hook
-  add-zsh-hook preexec _ccd_hook
+  _ccd_install_widget
 fi
