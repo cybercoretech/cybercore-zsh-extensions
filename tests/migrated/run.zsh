@@ -439,6 +439,43 @@ hooks 'ls' >/dev/null 2>&1; after=\"\$(o)\"
 assert "loading every hook migration and firing its hooks leaves options unchanged" \
     test "$OUT" = "same"
 
+# 9. Standalone fixes in hook extensions; each runs standalone and
+# through the loader.
+CCD="source \"\$EXT/zsh-confirm-danger/confirm-danger.zsh\""
+CCDL="CZE_ENABLED=(zsh-confirm-danger); source \"\$PLUGIN\""
+for how in standalone loader; do
+    [[ "$how" == standalone ]] && src="$CCD" || src="$CCDL"
+
+    zplain "$HOOKFN; unset EDITOR; $src; CCD_MODE=warn hooks 'mkfs.ext4 /dev/zz9'"
+    assert "confirm-danger ($how): with EDITOR unset it still checks commands" \
+        contains "$OUT" "matches dangerous pattern: mkfs/format"
+
+    zplain "$HOOKFN; EDITOR=nvim; $src; CCD_MODE=warn hooks 'nvim notes.txt'
+CCD_MODE=warn hooks 'mkfs.ext4 /dev/zz9'"
+    assert "confirm-danger ($how): a command running \$EDITOR is still skipped" \
+        test "$(print -r -- "$OUT" | grep -c 'dangerous pattern')" = 1
+
+    zplain "$HOOKFN; unset EDITOR; $src; CCD_MODE=warn hooks 'ls -la'"
+    assert "confirm-danger ($how): a harmless command is not flagged" \
+        lacks "$OUT" "dangerous pattern"
+done
+
+CJR="source \"\$EXT/zsh-job-remind/job-remind.zsh\""
+CJRL="CZE_ENABLED=(zsh-job-remind); source \"\$PLUGIN\""
+for how in standalone loader; do
+    [[ "$how" == standalone ]] && src="$CJR" || src="$CJRL"
+
+    zplain "$HOOKFN; $src; cjr status; hooks 'true'"
+    assert "job-remind ($how): no background jobs counts 0 and does not warn" \
+        test "$OUT" = $'0 running job(s).\nprecmd rc=0'
+
+    zplain "$HOOKFN; $src; sleep 5 & cjr status; hooks 'true'; kill %1"
+    assert "job-remind ($how): one background job counts 1" \
+        contains "$OUT" "1 running job(s)."
+    assert "job-remind ($how): one background job warns once" \
+        contains "$OUT" "[job-remind]"
+done
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
