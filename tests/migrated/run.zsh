@@ -200,6 +200,14 @@ COMMAND_ONLY=(
     'zsh-session-continuity|csc|session-continuity.zsh|csc start demo; csc done step; csc show'
     'zsh-smart-alias|cali|smart-alias.zsh|cali check ls; cali bogus'
     'zsh-snippet-expander|csnip|snippet-expander.zsh|csnip add hi echo hi; csnipx -n hi there; csnip list'
+    "zsh-time-trip|ctrip|time-trip.zsh|print -s 'echo alpha'; print -s 'echo beta'; { ctrip alpha; ctrip -n 2; } | sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]+//'"
+    'zsh-tldr|ctldr|tldr.zsh|ctldr tar; ctldr cze-no-such-page'
+    'zsh-tmp-watcher|ctw|tmp-watcher.zsh|ctw -s -d .'
+    'zsh-watch-output|cwatch|watch-output.zsh|cwatch no-such-file -- echo hi'
+    'zsh-weather|cwx|weather.zsh|(path=(); cwx)'
+    'zsh-worktree-helper|gwt|worktree-helper.zsh|gwt list; gwt bogus'
+    'zsh-ssh-context|cssh|ssh-context.zsh|cssh path; cssh list; cssh bogus'
+    'zsh-stash-manager|cstash|stash-manager.zsh|cstash list; cstash save; cstash bogus'
 )
 
 # zplain SCRIPT: hermetic zsh with default options (no NO_UNSET), run in
@@ -262,6 +270,15 @@ assert "zsh-snippet-expander: a user's own csnipx is refused" \
     contains "$OUT" "csnipx is already defined"
 assert "zsh-snippet-expander: a refused load defines no csnip" \
     contains "$OUT" "csnip=0"
+
+# zsh-worktree-helper: gwt defines _gwt_resolve each time it runs inside a
+# git repository; unloading must remove it too.
+zplain "git init -q; source \"\$PLUGIN\"; cze load zsh-worktree-helper >/dev/null
+gwt list >/dev/null; had=\${+functions[_gwt_resolve]}
+cze unload zsh-worktree-helper >/dev/null
+print -r -- \"had=\$had left=\${+functions[_gwt_resolve]}\""
+assert "zsh-worktree-helper: unloading after gwt ran removes _gwt_resolve" \
+    test "$OUT" = "had=1 left=0"
 
 zplain "o() { setopt | sort | tr '\n' ' '; }; before=\"\$(o)\"
 CZE_ENABLED=(zsh-note-pad zsh-notify-on-long ${ALL_IDS[*]})

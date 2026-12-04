@@ -9,6 +9,16 @@ Copy `tmp-watcher.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/tmp-watcher.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-tmp-watcher)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`ctw` then belongs to the loader: `cze unload zsh-tmp-watcher` removes it and `cze load zsh-tmp-watcher` brings it back. Use one way or the other: if `tmp-watcher.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh

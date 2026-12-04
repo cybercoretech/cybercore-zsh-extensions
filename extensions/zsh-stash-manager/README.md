@@ -9,6 +9,16 @@ Copy `stash-manager.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/stash-manager.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-stash-manager)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cstash` then belongs to the loader: `cze unload zsh-stash-manager` removes it and `cze load zsh-stash-manager` brings it back. Use one way or the other: if `stash-manager.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh
