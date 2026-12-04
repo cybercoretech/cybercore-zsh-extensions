@@ -9,6 +9,16 @@ Copy `confirm-danger.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/confirm-danger.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-confirm-danger)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+the preexec hook then belong to the loader: `cze unload zsh-confirm-danger` removes them and `cze load zsh-confirm-danger` brings them back. `CCD_DISABLE` works the same way: set it and the loader adds no hooks. Use one way or the other: if `confirm-danger.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 Automatic via `preexec` hook. On a match it prints the pattern and command, then asks `Run anyway? [y/N]`.
 

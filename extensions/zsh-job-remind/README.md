@@ -9,6 +9,16 @@ Copy `job-remind.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/job-remind.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-job-remind)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cjr` and the precmd hook then belong to the loader: `cze unload zsh-job-remind` removes them and `cze load zsh-job-remind` brings them back. `CJR_DISABLE` works the same way: set it and the loader adds no hooks. Use one way or the other: if `job-remind.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 Automatic — a `precmd` hook lists running jobs when you change directory or close the shell.
