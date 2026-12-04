@@ -358,6 +358,11 @@ HOOKED=(
     "zsh-workflow-guardian|workflow-guardian.zsh|cwg|cwg||hooks 'mkfs.ext4 /dev/zz9'; cwg last"
     "zsh-job-remind|job-remind.zsh|cjr|cjr|CJR_DISABLE|hooks 'true'; hooks 'true'; cjr status"
     "zsh-shellcheck-on-save|shellcheck-on-save.zsh|cslint|cslint|CSLINT_DISABLE|print -r -- 'echo \$1' > t.sh; hooks 'print x > t.sh'; cslint status"
+    "zsh-dir-jump|dir-jump.zsh|cdj|cdj||mkdir a; cdj mark w \$PWD/a; cd a; hooks 'true'; cdj list"
+    "zsh-env-audit|env-audit.zsh|cea|cea||mkdir g; cd g; rmdir \$PWD; hooks 'true'; cd /"
+    "zsh-glob-guard|glob-guard.zsh|zgg|zgg|ZGG_DISABLE|touch f{1..30}; hooks 'rm f*'; hooks 'ls f*'; zgg status"
+    "zsh-multi-cd|multi-cd.zsh|mcd|mcd||mkdir a; hooks 'true'; cd a; hooks 'true'; mcd list"
+    "zsh-path-hygiene|path-hygiene.zsh|cph|cph||mkdir g; cd g; rmdir \$PWD; hooks 'true'; cd /"
 )
 
 HOOKFN='hooks() {
