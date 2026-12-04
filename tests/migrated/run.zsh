@@ -345,6 +345,100 @@ zplain "$CML; cml save demo echo hi >/dev/null
 assert "cml leaves extendedglob off in the user's shell" \
     test "$OUT" = "clean"
 
+# 8. Hook migrations, table driven.
+# Row: id|standalone file|guard function|command (or empty)|off switch
+# (or empty)|scenario. The scenario runs the same way standalone and
+# through the loader; `hooks CMD` fires every preexec hook with CMD,
+# then every precmd hook, as zsh would around a command line.
+typeset -a HOOKED
+HOOKED=(
+    "zsh-command-auditor|command-auditor.zsh|ccaudit|ccaudit||hooks 'echo hi'; ccaudit show | sed -E 's/^[^ ]+ //'"
+    "zsh-confirm-danger|confirm-danger.zsh|_ccd_hook|||EDITOR=vi; CCD_MODE=warn hooks 'mkfs.ext4 /dev/zz9'; print -r -- n | hooks 'mkfs.ext4 /dev/zz9'; hooks 'ls'"
+    "zsh-git-sentinel|git-sentinel.zsh|gits|gits||git init -q; : > new.txt; hooks 'ls'; gits"
+    "zsh-workflow-guardian|workflow-guardian.zsh|cwg|cwg||hooks 'mkfs.ext4 /dev/zz9'; cwg last"
+    "zsh-job-remind|job-remind.zsh|cjr|cjr|CJR_DISABLE|hooks 'true'; hooks 'true'; cjr status"
+    "zsh-shellcheck-on-save|shellcheck-on-save.zsh|cslint|cslint|CSLINT_DISABLE|print -r -- 'echo \$1' > t.sh; hooks 'print x > t.sh'; cslint status"
+)
+
+HOOKFN='hooks() {
+    local f
+    for f in ${preexec_functions[@]-}; do $f "$1"; print -r -- "preexec rc=$?"; done
+    for f in ${precmd_functions[@]-}; do $f; print -r -- "precmd rc=$?"; done
+}'
+COUNTS='print -r -- "pre=${#preexec_functions} post=${#precmd_functions}"'
+
+typeset -a HOOK_IDS
+for row in "${HOOKED[@]}"; do
+    IFS='|' read -r id file guard cmd off scenario <<< "$row"
+    HOOK_IDS+=("$id")
+    ns="cze_${id//[^a-zA-Z0-9]/_}__"
+
+    zplain "CZE_ENABLED=($id); source \"\$PLUGIN\"
+print owner=\${CZE_CMD_OWNER[${cmd:-none}]-}"
+    assert "$id loads without errors" lacks "$OUT" "cze:"
+    [[ -n "$cmd" ]] &&
+        assert "$id: $cmd is owned by $id" contains "$OUT" "owner=$id"
+
+    # Same number of hooks as standalone, every one of them namespaced.
+    zplain "source \"\$EXT/$id/$file\"; $COUNTS"
+    EXPECTED="$OUT raw=0"
+    zplain "CZE_ENABLED=($id); source \"\$PLUGIN\"; $COUNTS
+raw=(\${preexec_functions:#${ns}*} \${precmd_functions:#${ns}*})
+print -r -- \"raw=\${#raw}\""
+    assert "$id: the loader registers the same hooks, namespaced" \
+        test "${OUT//$'\n'/ }" = "$EXPECTED"
+
+    zplain "$HOOKFN; source \"\$EXT/$id/$file\"; $scenario"
+    STANDALONE="$OUT"
+    zplain "$HOOKFN; CZE_ENABLED=($id); source \"\$PLUGIN\"; $scenario"
+    assert "$id: its hooks and command behave as standalone" \
+        test "$OUT" = "$STANDALONE"
+
+    zplain "source \"\$PLUGIN\"; before=(\${(k)functions})
+cze load $id >/dev/null; cze unload $id >/dev/null
+after=(\${(k)functions}); left=(\${after:|before})
+allowed=(add-zsh-hook); left=(\${left:|allowed})
+print -r -- \"left=[\${(j: :)left}]\"; $COUNTS"
+    assert "$id: unloading leaves no functions or hooks behind" \
+        test "$OUT" = $'left=[]\npre=0 post=0'
+
+    zplain "source \"\$EXT/$id/$file\"; source \"\$PLUGIN\"
+cze load $id; print rc=\$?"
+    assert "$id: loading after a standalone source is refused" \
+        contains "$OUT" "$guard is already defined"
+
+    if [[ -n "$off" ]]; then
+        zplain "$off=1; CZE_ENABLED=($id); source \"\$PLUGIN\"; $COUNTS
+print state=\${CZE_STATE[$id]-} owner=\${CZE_CMD_OWNER[${cmd:-none}]-}"
+        assert "$id: $off=1 loads it without hooks" \
+            test "$OUT" = $'pre=0 post=0\nstate=active owner='"${cmd:+$id}"
+    fi
+done
+
+# zsh-confirm-danger's off switch, which it has without a command.
+zplain "CCD_DISABLE=1; CZE_ENABLED=(zsh-confirm-danger); source \"\$PLUGIN\"
+$COUNTS; print state=\${CZE_STATE[zsh-confirm-danger]-}"
+assert "zsh-confirm-danger: CCD_DISABLE=1 loads it without hooks" \
+    test "$OUT" = $'pre=0 post=0\nstate=active'
+
+# The old CSSH_DISABLE name still turns shellcheck-on-save's hooks off.
+zplain "CSSH_DISABLE=1; CZE_ENABLED=(zsh-shellcheck-on-save); source \"\$PLUGIN\"
+$COUNTS"
+assert "zsh-shellcheck-on-save: the old CSSH_DISABLE=1 adds no hooks" \
+    test "$OUT" = "pre=0 post=0"
+
+zplain "CZE_ENABLED=(${HOOK_IDS[*]}); source \"\$PLUGIN\"
+cze status | grep -c ': active\$'"
+assert "all hook migrations load together" test "$OUT" = "${#HOOK_IDS[@]}"
+
+zplain "o() { setopt | sort | tr '\n' ' '; }; before=\"\$(o)\"
+CZE_ENABLED=(${HOOK_IDS[*]}); source \"\$PLUGIN\"; $HOOKFN
+hooks 'ls' >/dev/null 2>&1; after=\"\$(o)\"
+[[ \"\$before\" == \"\$after\" ]] && print same ||
+    print -r -- \"before: \$before\" \"after: \$after\""
+assert "loading every hook migration and firing its hooks leaves options unchanged" \
+    test "$OUT" = "same"
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"

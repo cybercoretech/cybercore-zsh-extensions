@@ -9,6 +9,16 @@ Copy `shellcheck-on-save.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/shellcheck-on-save.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-shellcheck-on-save)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`cslint` and the preexec and precmd hooks then belong to the loader: `cze unload zsh-shellcheck-on-save` removes them and `cze load zsh-shellcheck-on-save` brings them back. `CSLINT_DISABLE` works the same way: set it and the loader adds no hooks. Use one way or the other: if `shellcheck-on-save.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 Requires `shellcheck` installed (`pacman -S shellcheck`).
 
 ## Usage
