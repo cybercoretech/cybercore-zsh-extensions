@@ -39,19 +39,23 @@ _cdj_bump_path() {
   lines=("${(@f)$(_cdj_load)}")
   out=()
   local found=0 line name xpath count
+  # Collect in `out`, not a pipeline: a pipeline runs the loop in a
+  # subshell and found=1 would be lost.
   for line in "${lines[@]}"; do
+    [[ -n "$line" ]] || continue
     name="${line%%$'\t'*}"
     local rest="${line#*$'\t'}"
     xpath="${rest%%$'\t'*}"
     count="${rest##*$'\t'}"
     if [[ "$xpath" == "$target" ]]; then
-      print -r -- "$name	$xpath	$(( ${count:-0} + 1 ))"
+      out+=("$name	$xpath	$(( ${count:-0} + 1 ))")
       found=1
     else
-      print -r -- "$line"
+      out+=("$line")
     fi
-  done | _cdj_save
-  (( found )) || print -r -- "auto	$target	1" >> "$ZDJ_FILE"
+  done
+  (( found )) || out+=("auto	$target	1")
+  print -rl -- "${out[@]}" | _cdj_save
 }
 
 _cdj_find() {
