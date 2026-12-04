@@ -192,6 +192,14 @@ COMMAND_ONLY=(
     'zsh-log-summarizer|cls|log-summarizer.zsh|print -l ok "error: boom" ok > app.log; cls app.log'
     'zsh-man-pages|cman|man-pages.zsh|cman cze-no-such-command'
     'zsh-memory-lane|cml|memory-lane.zsh|cml save demo echo hi; cml show demo; cml recipes'
+    "zsh-pipeline-explainer|cpe|pipeline-explainer.zsh|cpe 'ls -la | grep foo | wc -l'"
+    'zsh-pr-helper|cpr|pr-helper.zsh|cpr; cpr commits'
+    'zsh-process-peek|cpp|process-peek.zsh|cpp who x; cpp name; cpp bogus'
+    'zsh-release-checklist|crc|release-checklist.zsh|crc'
+    'zsh-safe-delete|zsd|safe-delete.zsh|zsd list; zsd restore x; zsd bogus'
+    'zsh-session-continuity|csc|session-continuity.zsh|csc start demo; csc done step; csc show'
+    'zsh-smart-alias|cali|smart-alias.zsh|cali check ls; cali bogus'
+    'zsh-snippet-expander|csnip|snippet-expander.zsh|csnip add hi echo hi; csnipx -n hi there; csnip list'
 )
 
 # zplain SCRIPT: hermetic zsh with default options (no NO_UNSET), run in
@@ -241,6 +249,19 @@ zplain "CZE_ENABLED=(${ALL_IDS[*]}); source \"\$PLUGIN\"
 cze status | grep -c ': active\$'"
 assert "all command-only migrations load together" \
     test "$OUT" = "${#ALL_IDS[@]}"
+
+# zsh-snippet-expander has a second command, csnipx.
+zplain "CZE_ENABLED=(zsh-snippet-expander); source \"\$PLUGIN\"
+print owner=\${CZE_CMD_OWNER[csnipx]-}"
+assert "zsh-snippet-expander: csnipx is owned by zsh-snippet-expander" \
+    contains "$OUT" "owner=zsh-snippet-expander"
+
+zplain "csnipx() { :; }; source \"\$PLUGIN\"; cze load zsh-snippet-expander
+print -r -- \"state=\${CZE_STATE[zsh-snippet-expander]-none} csnip=\${+functions[csnip]}\""
+assert "zsh-snippet-expander: a user's own csnipx is refused" \
+    contains "$OUT" "csnipx is already defined"
+assert "zsh-snippet-expander: a refused load defines no csnip" \
+    contains "$OUT" "csnip=0"
 
 zplain "o() { setopt | sort | tr '\n' ' '; }; before=\"\$(o)\"
 CZE_ENABLED=(zsh-note-pad zsh-notify-on-long ${ALL_IDS[*]})

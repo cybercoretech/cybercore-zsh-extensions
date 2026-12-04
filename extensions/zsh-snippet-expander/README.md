@@ -9,6 +9,16 @@ Copy `snippet-expander.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/snippet-expander.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-snippet-expander)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`csnip` and `csnipx` then belong to the loader: `cze unload zsh-snippet-expander` removes them and `cze load zsh-snippet-expander` brings them back. Use one way or the other: if `snippet-expander.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh
