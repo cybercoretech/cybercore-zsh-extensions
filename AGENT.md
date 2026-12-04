@@ -115,6 +115,7 @@ Historical checks:
 - After the confirm-danger accept-line gate: loader 70/0, run.zsh 18/0, regressions.zsh 252/0, migrated 294/0.
 - After hook batch 2: loader 70/0, run.zsh 18/0, regressions.zsh 252/0, migrated 325/0.
 - After the dir-jump visit-recording fix: loader 70/0, run.zsh 18/0, regressions.zsh 252/0, migrated 329/0.
+- After the env-audit directory-variable fix: loader 70/0, run.zsh 18/0, regressions.zsh 252/0, migrated 333/0.
 - Previous syntax sweep: 44 scripts passed.
 - `git diff --check`: passed.
 

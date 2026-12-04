@@ -639,6 +639,21 @@ cdj list | awk '{ print \$1, \$2 }'"
         test "$OUT" = "w 2"
 done
 
+# 13. env-audit checks its built-in directory variables.
+CEA="source \"\$EXT/zsh-env-audit/env-audit.zsh\""
+CEAL="CZE_ENABLED=(zsh-env-audit); source \"\$PLUGIN\""
+for how in standalone loader; do
+    [[ "$how" == standalone ]] && src="$CEA" || src="$CEAL"
+
+    zplain "$src; CARGO_HOME=/nonexistent/cargo cea vars"
+    assert "env-audit ($how): cea vars flags a built-in variable pointing at a missing dir" \
+        contains "$OUT" "CARGO_HOME -> missing: /nonexistent/cargo"
+
+    zplain "$src; mkdir c; CARGO_HOME=\$PWD/c cea vars"
+    assert "env-audit ($how): cea vars accepts a built-in variable pointing at a real dir" \
+        contains "$OUT" "environment looks clean"
+done
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
