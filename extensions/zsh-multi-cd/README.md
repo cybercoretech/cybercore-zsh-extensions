@@ -9,6 +9,16 @@ Copy `multi-cd.zsh` to `~/.zsh/` and add to `~/.zshrc`:
 source "$HOME/.zsh/multi-cd.zsh"
 ```
 
+### Through the CyberCore loader
+This extension also works with the API v1 loader. Instead of the `source` line above:
+
+```zsh
+CZE_ENABLED=(zsh-multi-cd)
+source /path/to/cybercore-zsh-extensions/cybercore-zsh.plugin.zsh
+```
+
+`mcd` and the precmd hook then belong to the loader: `cze unload zsh-multi-cd` removes them and `cze load zsh-multi-cd` brings them back. Use one way or the other: if `multi-cd.zsh` was already sourced directly, the loader refuses to load it and says why.
+
 ## Usage
 
 ```zsh
