@@ -619,6 +619,26 @@ else
     print "SKIP: zsh/zpty not available; no line-editor tests"
 fi
 
+# 12. dir-jump records each visit once, not one more line per prompt.
+CDJ="source \"\$EXT/zsh-dir-jump/dir-jump.zsh\""
+CDJL="CZE_ENABLED=(zsh-dir-jump); source \"\$PLUGIN\""
+for how in standalone loader; do
+    [[ "$how" == standalone ]] && src="$CDJ" || src="$CDJL"
+
+    # cdj list creates the marks file; until then visits are not recorded.
+    zplain "$HOOKFN; $src; cdj list; mkdir a; cd a
+hooks true >/dev/null; hooks true >/dev/null; hooks true >/dev/null
+cdj list | awk '{ print \$1, \$2 }'"
+    assert "dir-jump ($how): three prompts in a new dir make one auto mark visited 3 times" \
+        test "$OUT" = "auto 3"
+
+    zplain "$HOOKFN; $src; mkdir a; cdj mark w \$PWD/a >/dev/null; cd a
+hooks true >/dev/null; hooks true >/dev/null
+cdj list | awk '{ print \$1, \$2 }'"
+    assert "dir-jump ($how): prompts in a marked dir bump that mark only" \
+        test "$OUT" = "w 2"
+done
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
