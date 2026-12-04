@@ -74,8 +74,10 @@ _ccd_hook() {
   local cmd="$1"
   # Don't recurse on our own prompts or editors.
   case "$cmd" in
-    *ccd*|*vared*|*$EDITOR*|*nano*|*vim*|*emacs*) return 0 ;;
+    *ccd*|*vared*|*nano*|*vim*|*emacs*) return 0 ;;
   esac
+  # An unset EDITOR would make the pattern ** and skip every command.
+  [[ -n "${EDITOR:-}" && "$cmd" == *"$EDITOR"* ]] && return 0
   _ccd_match "$cmd" || return 0
   if [[ "${CCD_MODE:-block}" == "warn" ]]; then
     print -P "%F{red}[ccd]%f WARNING: '$cmd' matches dangerous pattern: ${CCD_MATCH_DESC}"
