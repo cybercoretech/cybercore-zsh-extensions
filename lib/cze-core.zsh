@@ -19,6 +19,11 @@ typeset -gA CZE_COMPLETION_OWNER
 typeset -gA CZE_COMPLETION_FUNCTION
 typeset -gA CZE_COMPLETION_PREVIOUS
 typeset -gA CZE_COMPLETION_HAD_PREVIOUS
+typeset -gA CZE_WIDGET_OWNER       # widget -> extension ID
+typeset -gA CZE_WIDGET_TRAMPOLINE  # widget -> core function the widget runs
+typeset -gA CZE_WIDGET_PREVIOUS    # widget -> saved copy of what it wrapped
+typeset -gA CZE_WIDGET_STUB        # "ID:widget" -> trampoline left as a pass-through
+typeset -gi CZE_WIDGET_SEQ=0
 
 typeset -ga CZE_DEPS
 typeset -ga CZE_LOAD_STACK
@@ -398,6 +403,115 @@ cze_unregister_owned_completions() {
 # Remove an extension's lifecycle functions once it is no longer active.
 # Loading sources the entrypoint again, which defines them anew. Only
 # these four names are touched; anything else is the extension's cleanup.
+cze_register_widget() {
+    setopt localoptions extendedglob
+    local widget="${1-}"
+    local function_name="${2-}"
+    local current="$CZE_CURRENT"
+    local prefix tag trampoline previous=""
+
+    if [[ -z "$current" ]]; then
+        CZE_LOAD_ERROR="Widget registration outside extension context"
+        return 1
+    fi
+
+    # Names starting with a dot are zle's fixed builtin widgets.
+    if [[ "$widget" != [a-zA-Z0-9_-][a-zA-Z0-9._-]# ]]; then
+        CZE_LOAD_ERROR="Invalid widget name: $widget"
+        return 1
+    fi
+
+    if [[ -n "${CZE_WIDGET_OWNER[$widget]-}" ]]; then
+        CZE_LOAD_ERROR="Widget collision: $widget"
+        return 1
+    fi
+
+    prefix="$(cze_namespace "$current")"
+
+    if [[ "$function_name" != ${prefix}* ]]; then
+        CZE_LOAD_ERROR="Widget function ownership violation: $function_name"
+        return 1
+    fi
+
+    if (( ! ${+functions[$function_name]} )); then
+        CZE_LOAD_ERROR="Widget function not defined: $function_name"
+        return 1
+    fi
+
+    if ! zmodload zsh/zle 2>/dev/null; then
+        CZE_LOAD_ERROR="Unable to load zsh/zle for widget: $widget"
+        return 1
+    fi
+
+    # The widget runs a core-owned trampoline, so the extension may remove
+    # its own function in cleanup and the core still controls the chain.
+    # The sequence number keeps names unique while a pass-through left by
+    # an earlier load is still in someone else's chain.
+    (( CZE_WIDGET_SEQ++ ))
+    tag="${CZE_WIDGET_SEQ}__${widget//[^a-zA-Z0-9]/_}"
+    trampoline="_cze_widget_${tag}"
+
+    if (( ${+widgets[$widget]} )); then
+        previous="_cze_widget_previous_${tag}"
+        if ! zle -A "$widget" "$previous"; then
+            CZE_LOAD_ERROR="Unable to save widget: $widget"
+            return 1
+        fi
+    fi
+
+    functions[$trampoline]="local CZE_PREVIOUS_WIDGET=${(q)previous}
+$function_name \"\$@\""
+
+    if ! zle -N "$widget" "$trampoline"; then
+        unfunction "$trampoline"
+        [[ -n "$previous" ]] && zle -D "$previous"
+        CZE_LOAD_ERROR="Unable to register widget: $widget"
+        return 1
+    fi
+
+    CZE_WIDGET_OWNER[$widget]="$current"
+    CZE_WIDGET_TRAMPOLINE[$widget]="$trampoline"
+    CZE_WIDGET_PREVIOUS[$widget]="$previous"
+    return 0
+}
+
+cze_unregister_owned_widgets() {
+    local id="$1"
+    local widget trampoline previous
+
+    for widget in "${(@k)CZE_WIDGET_OWNER}"; do
+        [[ "${CZE_WIDGET_OWNER[$widget]}" == "$id" ]] || continue
+
+        trampoline="${CZE_WIDGET_TRAMPOLINE[$widget]}"
+        previous="${CZE_WIDGET_PREVIOUS[$widget]}"
+
+        if [[ "${widgets[$widget]-}" == "user:$trampoline" ]]; then
+            # Still the top of the chain: put back exactly what was there.
+            if [[ -n "$previous" ]]; then
+                zle -A "$previous" "$widget"
+                zle -D "$previous"
+            else
+                zle -D "$widget"
+            fi
+            unfunction "$trampoline"
+        else
+            # Another plugin wrapped the widget again and its saved copy
+            # still runs our trampoline. Leave a pass-through so that
+            # chain keeps working without this extension.
+            if [[ -n "$previous" ]]; then
+                functions[$trampoline]="zle ${(q)previous} -- \"\$@\""
+            else
+                functions[$trampoline]="return 0"
+            fi
+            CZE_WIDGET_STUB[$id:$widget]="$trampoline"
+        fi
+
+        unset "CZE_WIDGET_OWNER[$widget]"
+        unset "CZE_WIDGET_TRAMPOLINE[$widget]"
+        unset "CZE_WIDGET_PREVIOUS[$widget]"
+    done
+}
+
 cze_remove_lifecycle_functions() {
     local prefix fn
     prefix="$(cze_namespace "$1")"
@@ -533,6 +647,7 @@ cze_load_internal() {
             cze_unregister_owned_commands "$id"
             cze_unregister_owned_hooks "$id"
             cze_unregister_owned_completions "$id"
+            cze_unregister_owned_widgets "$id"
 
             local cleanup_fn="${prefix}__cleanup"
             if (( $+functions[$cleanup_fn] )); then
@@ -558,6 +673,7 @@ cze_load_internal() {
             cze_unregister_owned_commands "$id"
             cze_unregister_owned_hooks "$id"
             cze_unregister_owned_completions "$id"
+            cze_unregister_owned_widgets "$id"
 
             local cleanup_fn="${prefix}__cleanup"
             if (( $+functions[$cleanup_fn] )); then
@@ -665,6 +781,7 @@ cze_deactivate() {
     cze_unregister_owned_commands "$id"
             cze_unregister_owned_hooks "$id"
             cze_unregister_owned_completions "$id"
+            cze_unregister_owned_widgets "$id"
 
     fn="${prefix}__cleanup"
     if (( $+functions[$fn] )); then

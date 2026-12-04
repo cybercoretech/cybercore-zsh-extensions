@@ -54,7 +54,7 @@ _cze_list() {
 }
 
 _cze_status() {
-    local id rc=0
+    local id key rc=0
     local -a ids
 
     if (( $# )); then
@@ -74,6 +74,10 @@ _cze_status() {
         print -r -- "$id: ${CZE_STATE[$id]:-inactive}"
         [[ -n "${CZE_LAST_ERROR[$id]-}" ]] &&
             print -r -- "  error: ${CZE_LAST_ERROR[$id]}"
+        for key in "${(@ok)CZE_WIDGET_STUB}"; do
+            [[ "$key" == "$id:"* ]] &&
+                print -r -- "  widget ${key#*:}: pass-through left (wrapped again by another plugin)"
+        done
     done
 
     return $rc

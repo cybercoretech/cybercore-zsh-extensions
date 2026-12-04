@@ -1662,6 +1662,169 @@ assert "a cleanup failure during deactivation still removes them" \
 
 cze_deactivate test.lcother >/dev/null 2>&1
 
+# 16. zle widgets: new widgets, wrapping existing ones, and putting them
+# back on unload (or leaving a pass-through when wrapped again on top).
+zmodload zsh/zle
+
+typeset -g WRAP_PREV="" WRAP_ARGS=""
+command_fixture wnew test.wnew '
+cze_test_wnew____widget() { print WNEW_OK; }
+cze_test_wnew____activate() {
+    cze_register_widget cze-test-widget cze_test_wnew____widget
+}
+cze_test_wnew____cleanup() { unfunction cze_test_wnew____widget; }'
+
+command_fixture wwrap test.wwrap '
+cze_test_wwrap____accept() { WRAP_PREV="$CZE_PREVIOUS_WIDGET"; WRAP_ARGS="$*"; }
+cze_test_wwrap____activate() {
+    cze_register_widget accept-line cze_test_wwrap____accept
+}
+cze_test_wwrap____cleanup() { unfunction cze_test_wwrap____accept; }'
+
+command_fixture wthief test.wthief '
+cze_test_wthief____accept() { :; }
+cze_test_wthief____activate() {
+    cze_register_widget accept-line cze_test_wthief____accept
+}'
+
+# Wraps a widget, then fails: the wrap must be undone.
+command_fixture wactfail test.wactfail '
+cze_test_wactfail____accept() { :; }
+cze_test_wactfail____activate() {
+    cze_register_widget accept-line cze_test_wactfail____accept || return 1
+    return 1
+}'
+
+command_fixture winitfail test.winitfail '
+cze_test_winitfail____w() { :; }
+cze_test_winitfail____initialize() {
+    cze_register_widget cze-test-init-widget cze_test_winitfail____w || return 1
+    return 1
+}'
+
+command_fixture wbad test.wbad '
+cze_test_wbad____w() { :; }
+cze_test_wbad____activate() { cze_register_widget "$WBAD_NAME" "$WBAD_FN"; }'
+
+contains() { [[ "$1" == *"$2"* ]]; }
+lacks() { [[ "$1" != *"$2"* ]]; }
+
+# widget_fn WIDGET: the function a user-defined widget runs.
+widget_fn() { print -r -- "${${widgets[$1]-}#user:}"; }
+
+cze_find_extensions
+ACCEPT_BEFORE="${widgets[accept-line]-}"
+
+cze_load test.wnew >/dev/null 2>&1
+assert "a new widget can be registered" \
+    test "${CZE_STATE[test.wnew]-}" = active -a -n "${widgets[cze-test-widget]-}"
+assert "the new widget runs the extension's function" \
+    test "$("$(widget_fn cze-test-widget)")" = WNEW_OK
+assert "the new widget is owned by its extension" \
+    test "${CZE_WIDGET_OWNER[cze-test-widget]-}" = test.wnew
+W_TRAMP="$(widget_fn cze-test-widget)"
+cze_deactivate test.wnew >/dev/null 2>&1
+assert "unloading deletes a widget it created" \
+    test -z "${widgets[cze-test-widget]-}"
+assert "unloading removes the widget's trampoline function" \
+    test "${+functions[$W_TRAMP]}" -eq 0
+assert "unloading forgets the widget's owner" \
+    test -z "${CZE_WIDGET_OWNER[cze-test-widget]-}"
+
+cze_load test.wwrap >/dev/null 2>&1
+assert "an existing widget can be wrapped" \
+    test "${CZE_STATE[test.wwrap]-}" = active -a "${widgets[accept-line]-}" != "$ACCEPT_BEFORE"
+W_TRAMP="$(widget_fn accept-line)"
+"$W_TRAMP" one two
+assert "the wrapper gets the arguments" test "$WRAP_ARGS" = "one two"
+assert "the wrapper is told the previous widget in CZE_PREVIOUS_WIDGET" \
+    test -n "$WRAP_PREV" -a "${widgets[$WRAP_PREV]-}" = "$ACCEPT_BEFORE"
+assert "CZE_PREVIOUS_WIDGET is local to the call" \
+    test "${+CZE_PREVIOUS_WIDGET}" -eq 0
+W_PREV="$WRAP_PREV"
+
+cze_load test.wthief >/dev/null 2>&1
+assert "a second extension cannot take a widget another owns" \
+    test "${CZE_STATE[test.wthief]-}" = failed
+assert "the collision leaves the first wrapper in place" \
+    test "$(widget_fn accept-line)" = "$W_TRAMP"
+
+cze_deactivate test.wwrap >/dev/null 2>&1
+assert "unloading restores the wrapped widget exactly" \
+    test "${widgets[accept-line]-}" = "$ACCEPT_BEFORE"
+assert "unloading deletes the saved copy" test -z "${widgets[$W_PREV]-}"
+assert "unloading removes the wrapper's trampoline" \
+    test "${+functions[$W_TRAMP]}" -eq 0
+
+# Another plugin wraps accept-line on top of ours, as zsh-autosuggestions
+# does: unloading must keep its chain working.
+cze_load test.wwrap >/dev/null 2>&1
+W_TRAMP="$(widget_fn accept-line)"
+other_accept() { :; }
+zle -A accept-line other-saved-accept-line
+zle -N accept-line other_accept
+cze_deactivate test.wwrap >/dev/null 2>&1
+assert "unloading under another wrapper succeeds" \
+    test "${CZE_STATE[test.wwrap]-}" != active -a "${CZE_STATE[test.wwrap]-}" != failed
+assert "the other plugin's wrapper stays on top" \
+    test "${widgets[accept-line]-}" = "user:other_accept"
+assert "its saved copy still runs our trampoline" \
+    test "${widgets[other-saved-accept-line]-}" = "user:$W_TRAMP"
+assert "the trampoline is left as a pass-through to the previous widget" \
+    contains "${functions[$W_TRAMP]-}" "zle "
+assert "the pass-through no longer calls the extension" \
+    lacks "${functions[$W_TRAMP]-}" "cze_test_wwrap____accept"
+assert "the pass-through is recorded for cze status" \
+    test "${CZE_WIDGET_STUB[test.wwrap:accept-line]-}" = "$W_TRAMP"
+
+cze_load test.wwrap >/dev/null 2>&1
+assert "the extension loads again over a pass-through" \
+    test "${CZE_STATE[test.wwrap]-}" = active -a "$(widget_fn accept-line)" != other_accept
+assert "the new wrapper has its own trampoline" \
+    test "$(widget_fn accept-line)" != "$W_TRAMP" -a "${+functions[$W_TRAMP]}" -eq 1
+cze_deactivate test.wwrap >/dev/null 2>&1
+assert "unloading it again restores the other plugin's wrapper" \
+    test "${widgets[accept-line]-}" = "user:other_accept"
+zle -A other-saved-accept-line accept-line
+zle -D other-saved-accept-line
+unfunction "$W_TRAMP"
+zle -A .accept-line accept-line
+
+cze_load test.wactfail >/dev/null 2>&1
+assert "an activation failure undoes a widget wrap" \
+    test "${CZE_STATE[test.wactfail]-}" = failed -a "${widgets[accept-line]-}" = "$ACCEPT_BEFORE"
+assert "the failed wrap leaves no owner" test -z "${CZE_WIDGET_OWNER[accept-line]-}"
+
+cze_load test.winitfail >/dev/null 2>&1
+assert "an initialization failure deletes a widget it created" \
+    test "${CZE_STATE[test.winitfail]-}" = failed -a -z "${widgets[cze-test-init-widget]-}"
+
+# wbad_try NAME FN: load test.wbad registering widget NAME with FN and
+# print the load error.
+wbad_try() {
+    WBAD_NAME="$1" WBAD_FN="$2"
+    CZE_STATE[test.wbad]=""
+    cze_load test.wbad >/dev/null 2>&1
+    print -r -- "$CZE_LOAD_ERROR"
+}
+typeset -g WBAD_NAME="" WBAD_FN=""
+assert "a widget name starting with a dot is refused" \
+    contains "$(wbad_try .accept-line cze_test_wbad____w)" "Activation failed"
+assert "a widget name with a space is refused" \
+    test "$(wbad_try 'bad name' cze_test_wbad____w; print -r -- ${+widgets[bad name]})" = $'Activation failed: test.wbad\n0'
+assert "a widget function outside the namespace is refused" \
+    test "$(wbad_try cze-test-w2 other_accept; print -r -- ${+widgets[cze-test-w2]})" = $'Activation failed: test.wbad\n0'
+assert "an undefined widget function is refused" \
+    test "$(wbad_try cze-test-w3 cze_test_wbad____nope; print -r -- ${+widgets[cze-test-w3]})" = $'Activation failed: test.wbad\n0'
+
+WOUT_STATUS=0
+CZE_CURRENT="" cze_register_widget cze-test-w4 other_accept 2>/dev/null || WOUT_STATUS=$?
+assert "widget registration outside an extension is refused" \
+    test "$WOUT_STATUS" -ne 0 -a "$CZE_LOAD_ERROR" = "Widget registration outside extension context"
+
+assert "accept-line is back to what it was" \
+    test "${widgets[accept-line]-}" = "$ACCEPT_BEFORE"
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"

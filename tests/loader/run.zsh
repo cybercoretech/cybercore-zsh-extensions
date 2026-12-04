@@ -313,6 +313,111 @@ zrun "$OPTS; $STD; source \"\$PLUGIN\"; print -r -- HEAD^ x~y; $SAME"
 assert "HEAD^ and x~y stay plain words after sourcing the plugin" \
     test "$OUT" = $'HEAD^ x~y\nsame'
 
+# 9. Widgets: cze status reports a pass-through, and a real line editor
+# runs a wrapped accept-line.
+fixture wid gate '
+cze_gate____accept() {
+    print -r -- "$BUFFER" >> "$GATE_LOG"
+    if [[ "$BUFFER" == *BLOCKME* ]]; then
+        BUFFER=""
+        return 0
+    fi
+    zle "$CZE_PREVIOUS_WIDGET" -- "$@"
+}
+cze_gate____activate() { cze_register_widget accept-line cze_gate____accept; }
+cze_gate____cleanup() { unfunction cze_gate____accept; }'
+
+zrun "CZE_PATH=\"\$TMP/wid\"; CZE_ENABLED=(gate); source \"\$PLUGIN\"
+other() { :; }; zle -A accept-line other-saved; zle -N accept-line other
+cze unload gate; cze status gate"
+assert "unloading under another plugin's wrapper succeeds" \
+    contains "$OUT" "gate: inactive"
+assert "cze status reports the pass-through left in accept-line" \
+    contains "$OUT" "widget accept-line: pass-through left (wrapped again by another plugin)"
+
+zrun "CZE_PATH=\"\$TMP/wid\"; CZE_ENABLED=(gate); source \"\$PLUGIN\"
+cze unload gate; cze status gate"
+assert "a clean unload reports no pass-through" \
+    test "$OUT" = $'unloaded gate\ngate: inactive'
+
+if zmodload zsh/zpty 2>/dev/null; then
+    mkdir -p "$TMP/zpty"
+    cat > "$TMP/zpty/.zshrc" <<EOF
+PS1='> '
+GATE_LOG="$TMP/gate.log"
+CZE_PATH="$TMP/wid"
+CZE_ENABLED=(gate)
+source "$PLUGIN"
+EOF
+    : > "$TMP/gate.log"
+
+    typeset -g ZOUT=""
+    # zpty_expect TEXT: read the session until TEXT appears, 10 s at most.
+    zpty_expect() {
+        local chunk
+        local -i deadline=$(( SECONDS + 10 ))
+        while (( SECONDS < deadline )); do
+            if zpty -r -t ZT chunk 2>/dev/null; then
+                ZOUT+="$chunk"
+                [[ "$ZOUT" == *"$1"* ]] && return 0
+            else
+                sleep 0.05
+            fi
+        done
+        return 1
+    }
+
+    zpty ZT "env -i HOME=\"$TMP/zpty\" ZDOTDIR=\"$TMP/zpty\" PATH=\"$PATH\" TERM=xterm zsh -i"
+    # Warm up: input sent before the line editor is reading can be lost,
+    # and the prompt has no newline to wait for, so resend a command until
+    # its output comes back (10 s at most).
+    local -i warm_deadline=$(( SECONDS + 10 ))
+    local warm_chunk
+    while (( SECONDS < warm_deadline )) && [[ "$ZOUT" != *ready-1* ]]; do
+        zpty -w ZT 'print ready-$((0+1))'
+        local -i warm_try=$(( SECONDS + 1 ))
+        while (( SECONDS < warm_try )) && [[ "$ZOUT" != *ready-1* ]]; do
+            if zpty -r -t ZT warm_chunk 2>/dev/null; then
+                ZOUT+="$warm_chunk"
+            else
+                sleep 0.05
+            fi
+        done
+    done
+
+    ZOUT=""
+    zpty -w ZT 'print ran-$((40+2))'
+    zpty_expect 'ran-42'
+    assert "Enter in a real line editor runs the command through the wrapper" \
+        contains "$ZOUT" "ran-42"
+    assert "the wrapper saw the command line" \
+        contains "$(<$TMP/gate.log)" 'print ran-$((40+2))'
+
+    ZOUT=""
+    zpty -w ZT 'print BLOCKME-$((1+1))'
+    zpty -w ZT 'print after-$((2+2))'
+    zpty_expect 'after-4'
+    assert "a wrapper that does not pass the line on stops the command" \
+        lacks "$ZOUT" "BLOCKME-2"
+
+    ZOUT=""
+    zpty -w ZT 'cze unload gate; print unloaded-$((3+3))'
+    zpty_expect 'unloaded-6'
+    : > "$TMP/gate.log"
+    ZOUT=""
+    zpty -w ZT 'print BLOCKME-$((5+5))'
+    zpty_expect 'BLOCKME-10'
+    assert "after unload Enter runs commands without the wrapper" \
+        contains "$ZOUT" "BLOCKME-10"
+    assert "after unload the wrapper is no longer called" \
+        test ! -s "$TMP/gate.log"
+
+    zpty -w ZT 'exit'
+    zpty -d ZT 2>/dev/null
+else
+    print "SKIP: zsh/zpty not available; no line-editor tests"
+fi
+
 print "\n================================="
 print "Passed: $PASS"
 print "Failed: $FAIL"
